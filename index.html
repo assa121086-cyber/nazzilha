@@ -301,7 +301,7 @@
     <span id="errorText"></span>
   </div>
   <div class="alert alert-success" id="successBox" role="status">
-    <span>بدأ تنزيل الملف على جهازك. إن لم يبدأ، تحقق من إشعارات المتصفح أو حاول مرة أخرى.<br>
+    <span id="successText">بدأ تنزيل الملف على جهازك. إن لم يبدأ، تحقق من إشعارات المتصفح أو حاول مرة أخرى.<br>
     لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو»،
     وعلى أندرويد افتح الملف من «التنزيلات» واختر «حفظ في المعرض/الاستديو» إن ظهر الخيار.</span>
     <button id="againBtn" class="btn btn-ghost" type="button" style="width:100%">تحميل فيديو آخر</button>
@@ -313,7 +313,7 @@
     <p class="history-empty" id="historyEmpty">لسا ما حملت شي. أول فيديو تحمّله بيظهر هنا على جهازك فقط.</p>
     <ul class="history-list" id="historyList"></ul>
     <div class="save-note" role="note">
-      <span><strong>عشان يوصلك الفيديو للاستديو:</strong>
+      <span id="saveNoteText"><strong>عشان يوصلك الفيديو للاستديو:</strong>
       على آيفون افتح «التنزيلات» في سفاري، افتح الملف، واضغط مشاركة ثم «حفظ الفيديو».
       وعلى أندرويد افتح الملف من «التنزيلات» واختر «حفظ في المعرض/الاستديو» إن ظهر الخيار،
       أو انقله من مجلد التنزيلات إلى مجلد الصور.</span>
@@ -339,6 +339,21 @@ const progressPct = $("progressPct"), progressStage = $("progressStage"), progre
 let currentUrl = "";
 let currentTitle = "";
 let selectedQuality = "best";
+let selectedApproxMb = null;
+
+// داخل تطبيق Capacitor (iOS) نكلّم سيرفر Render مباشرة؛ في المتصفح نسبيًا.
+const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const API_BASE = IS_NATIVE ? "https://nazzilha-afcd.onrender.com" : "";
+const DOWNLOAD_LABEL = IS_NATIVE ? "تحميل وحفظ في الاستديو" : "تحميل الآن";
+const _plugins = {};
+function plugin(name) {
+  if (!_plugins[name]) {
+    _plugins[name] = window.Capacitor.registerPlugin
+      ? window.Capacitor.registerPlugin(name)
+      : window.Capacitor.Plugins[name];
+  }
+  return _plugins[name];
+}
 let activeJobId = null;
 let pollTimer = null;
 
@@ -346,7 +361,9 @@ const STAGES = {
   queued: "في الانتظار…",
   downloading: "جارٍ التحميل من المنصة…",
   merging: "جارٍ دمج الصوت والفيديو…",
-  ready: "اكتمل! يبدأ التنزيل الآن…",
+  ready: "اكتمل التجهيز على السيرفر…",
+  device: "جارٍ تنزيل الملف إلى جهازك…",
+  saving: "جارٍ الحفظ في الاستديو…",
 };
 
 function showError(message) {
@@ -368,7 +385,7 @@ function setBusy(btn, busy, label) {
 async function api(path, options) {
   let res;
   try {
-    res = await fetch(path, options);
+    res = await fetch(API_BASE + path, options);
   } catch (e) {
     throw new Error("تعذّر الاتصال بالسيرفر. تحقق من اتصالك وحاول مرة أخرى.");
   }
@@ -473,6 +490,7 @@ function renderResult(info) {
     : [{ value: "best", label: "أفضل جودة", approx_size_mb: null }];
   // الافتراضي: 720p إن توفرت، وإلا أفضل جودة
   selectedQuality = qualities.some((q) => q.value === "720") ? "720" : qualities[0].value;
+  selectedApproxMb = (qualities.find((q) => q.value === selectedQuality) || {}).approx_size_mb || null;
   qualities.forEach((q) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -491,6 +509,7 @@ function renderResult(info) {
     }
     btn.addEventListener("click", () => {
       selectedQuality = q.value;
+      selectedApproxMb = q.approx_size_mb || null;
       qBox.querySelectorAll(".quality").forEach((el) =>
         el.setAttribute("aria-checked", el === btn ? "true" : "false"));
     });
@@ -529,7 +548,7 @@ downloadBtn.addEventListener("click", async () => {
   } catch (e) {
     showError(e.message);
   } finally {
-    setBusy(downloadBtn, false, "تحميل الآن");
+    setBusy(downloadBtn, false, DOWNLOAD_LABEL);
   }
 });
 
@@ -541,6 +560,132 @@ function updateProgress(pct, status) {
   progressStage.textContent = STAGES[status] || "جارٍ العمل…";
 }
 
+function finishSuccess(message) {
+  addToHistory({ title: currentTitle, url: currentUrl, quality: selectedQuality, time: Date.now() });
+  progressBox.classList.remove("show");
+  downloadBtn.style.display = "";
+  $("successText").innerHTML = message;
+  successBox.classList.add("show");
+  successBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function finishError(message) {
+  progressBox.classList.remove("show");
+  downloadBtn.style.display = "";
+  showError(message);
+}
+
+async function deliverFile(jobId, filename) {
+  const filePath = "/api/jobs/" + encodeURIComponent(jobId) + "/file";
+  const isAudio = selectedQuality === "audio" || /\.mp3$/i.test(filename || "");
+  const safeName = filename || (isAudio ? "nazzilha-audio.mp3" : "nazzilha-video.mp4");
+  try {
+    if (IS_NATIVE) await deliverNative(filePath, safeName, isAudio, jobId);
+    else await deliverWeb(filePath, safeName, isAudio);
+  } catch (e) {
+    finishError(e && e.message ? e.message : "تعذّر إتمام التحميل. حاول مرة أخرى.");
+  }
+}
+
+// داخل التطبيق: تنزيل إلى كاش الجهاز ثم حفظ مباشر في Photos (الفيديو)
+// أو مشاركة (الصوت MP3 لا يدخل الاستديو)، وحذف المؤقت دائمًا.
+async function deliverNative(filePath, filename, isAudio, jobId) {
+  const Filesystem = plugin("Filesystem");
+  const FileTransfer = plugin("FileTransfer");
+  const MediaSaver = plugin("MediaSaver");
+  const Share = plugin("Share");
+
+  if (!isAudio) {
+    // الصلاحية أولًا، قبل سحب الملف من السيرفر، حتى تبقى إعادة المحاولة ممكنة
+    let perm = await MediaSaver.checkPermissions();
+    if (perm.photos !== "granted" && perm.photos !== "limited") {
+      perm = await MediaSaver.requestPermissions();
+    }
+    if (perm.photos !== "granted" && perm.photos !== "limited") {
+      throw new Error("ما انعطى التطبيق صلاحية الحفظ في الاستديو. فعّلها من: الإعدادات ← نزّلها. ← الصور ← «إضافة فقط»، ثم اضغط زر التحميل مرة ثانية.");
+    }
+  }
+
+  const ext = isAudio ? "mp3" : "mp4";
+  const tmpPath = "nazzilha-" + jobId + "." + ext;
+  const { uri } = await Filesystem.getUri({ directory: "CACHE", path: tmpPath });
+  let progressHandle = null;
+  try {
+    updateProgress(0, "device");
+    try {
+      progressHandle = await FileTransfer.addListener("progress", (p) => {
+        if (p && p.contentLength > 0) {
+          updateProgress(Math.min(99, (p.bytes / p.contentLength) * 100), "device");
+        }
+      });
+    } catch (e) { /* التقدم اختياري */ }
+    await FileTransfer.downloadFile({ url: API_BASE + filePath, path: uri, progress: true });
+
+    if (isAudio) {
+      updateProgress(100, "ready");
+      await Share.share({ title: currentTitle || "نزّلها.", url: uri, dialogTitle: "حفظ الصوت أو مشاركته" });
+      finishSuccess("الصوت MP3 ما ينحفظ في الاستديو، ففتحنا لك المشاركة: اختر «حفظ في الملفات» أو أرسله لأي تطبيق.");
+    } else {
+      updateProgress(99, "saving");
+      await MediaSaver.saveVideo({ path: uri, fileName: filename });
+      finishSuccess("انحفظ الفيديو في الاستديو ✅ افتح تطبيق الصور وتلقاه في أحدث العناصر.");
+    }
+  } catch (e) {
+    if (e && /denied|permission|access/i.test(String(e.message || e.code || ""))) {
+      throw new Error("ما انعطى التطبيق صلاحية الحفظ في الاستديو. فعّلها من: الإعدادات ← نزّلها. ← الصور ← «إضافة فقط»، ثم اضغط زر التحميل مرة ثانية.");
+    }
+    throw e;
+  } finally {
+    if (progressHandle && progressHandle.remove) { try { await progressHandle.remove(); } catch (e) {} }
+    try { await Filesystem.deleteFile({ directory: "CACHE", path: tmpPath }); } catch (e) { /* قد لا يوجد */ }
+  }
+}
+
+// في المتصفح: مشاركة الملف نفسه إن دعمها الجهاز، وإلا التنزيل العادي.
+async function deliverWeb(filePath, filename, isAudio) {
+  const mime = isAudio ? "audio/mpeg" : "video/mp4";
+  const canShareFile = !!(navigator.canShare && navigator.share);
+  // الملفات الكبيرة لا تُحمَّل كـblob بالذاكرة؛ تنزيل مباشر أأمن
+  if (!canShareFile || (selectedApproxMb && selectedApproxMb > 120)) {
+    const a = document.createElement("a");
+    a.href = API_BASE + filePath;
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    finishSuccess("بدأ تنزيل الملف على جهازك. إن لم يبدأ، تحقق من إشعارات المتصفح أو حاول مرة أخرى.<br>" +
+      "لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو»، " +
+      "وعلى أندرويد افتح الملف من «التنزيلات» واختر «حفظ في المعرض/الاستديو» إن ظهر الخيار.");
+    return;
+  }
+  updateProgress(0, "device");
+  const res = await fetch(API_BASE + filePath);
+  if (!res.ok) throw new Error("تعذّر تنزيل الملف من السيرفر. حاول مرة أخرى.");
+  const blob = await res.blob();
+  const file = new File([blob], filename, { type: blob.type || mime });
+  if (navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: currentTitle || "نزّلها." });
+      finishSuccess(isAudio
+        ? "تمت مشاركة الصوت. اختر «حفظ في الملفات» إن أردت الاحتفاظ به على جهازك."
+        : "تمت المشاركة. إن اخترت «حفظ الفيديو» بتلقاه في الاستديو.");
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") {
+        // ألغى المستخدم المشاركة؛ نزّل الملف من نفس الـblob حتى لا يضيع
+      } else { /* أي فشل آخر: تنزيل عادي أدناه */ }
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  finishSuccess("بدأ تنزيل الملف على جهازك. لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو».");
+}
+
 async function pollJob() {
   clearTimeout(pollTimer);
   if (!activeJobId) return;
@@ -548,19 +693,9 @@ async function pollJob() {
     const job = await api("/api/jobs/" + encodeURIComponent(activeJobId));
     updateProgress(job.percent || 0, job.status);
     if (job.status === "ready") {
-      addToHistory({ title: currentTitle, url: currentUrl, quality: selectedQuality, time: Date.now() });
-      const fileUrl = "/api/jobs/" + encodeURIComponent(activeJobId) + "/file";
+      const jobId = activeJobId;
       activeJobId = null;
-      const a = document.createElement("a");
-      a.href = fileUrl;
-      a.download = "";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      progressBox.classList.remove("show");
-      downloadBtn.style.display = "";
-      successBox.classList.add("show");
-      successBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      await deliverFile(jobId, job.filename);
       return;
     }
     if (job.status === "failed" || job.status === "cancelled") {
@@ -705,9 +840,14 @@ function renderHistory() {
 }
 renderHistory();
 syncClearBtn();
+if (IS_NATIVE) {
+  downloadBtn.textContent = DOWNLOAD_LABEL;
+  $("saveNoteText").innerHTML = "<strong>داخل التطبيق</strong> ينحفظ الفيديو مباشرة في الاستديو بعد التحميل، " +
+    "أما الصوت MP3 فيُفتح بالمشاركة لحفظه في الملفات.";
+}
 
 // حدود السيرفر الفعلية في نص الواجهة
-fetch("/api/health").then((r) => r.json()).then((h) => {
+fetch(API_BASE + "/api/health").then((r) => r.json()).then((h) => {
   if (h && h.limits) {
     const mins = Math.round(h.limits.max_duration_sec / 60);
     $("limitsText").textContent =

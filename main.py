@@ -38,6 +38,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 import yt_dlp
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -790,6 +791,16 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="نزّلها", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
+
+# CORS لتطبيق Capacitor فقط (iOS: capacitor://localhost، Android: https://localhost)
+# الموقع نفسه same-origin فلا يحتاجه، ولا نفتحه لأي أصل آخر.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["capacitor://localhost", "https://localhost"],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type"],
+    expose_headers=["Content-Disposition"],
+)
 
 
 @app.exception_handler(ApiError)
