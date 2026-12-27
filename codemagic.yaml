@@ -1,0 +1,54 @@
+# بناء iOS سحابي بلا Mac على Codemagic (الخطة المجانية).
+# ينتج nazzilha-unsigned.ipa غير موقّع، يوقّعه AltStore أو Sideloadly
+# بحساب Apple ID عادي (مجاني، صلاحية 7 أيام، تجديد كل 5-6 أيام).
+# Bundle ID ثابت com.nazzilha.app ولا يتغير أبدًا حتى ينجح التجديد
+# كتحديث فوق التطبيق نفسه دون تكرار أيقونة أو مسح بيانات.
+workflows:
+  ios-unsigned:
+    name: Nazzilha iOS (AltStore/Sideloadly)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 24
+      xcode: latest
+    scripts:
+      - name: Install dependencies and generate www + iOS project
+        script: |
+          npm ci
+          npm run build-www
+          npx cap add ios
+          node scripts/prepare-ios.mjs
+          npx cap sync ios
+      - name: Verify fixed Bundle ID and Photos permission
+        script: |
+          grep -c "PRODUCT_BUNDLE_IDENTIFIER = com.nazzilha.app;" \
+            ios/App/App.xcodeproj/project.pbxproj
+          if grep "PRODUCT_BUNDLE_IDENTIFIER" ios/App/App.xcodeproj/project.pbxproj \
+              | grep -v "com.nazzilha.app"; then
+            echo "Bundle ID differs from com.nazzilha.app — stopping"; exit 1
+          fi
+          /usr/libexec/PlistBuddy -c "Print :NSPhotoLibraryAddUsageDescription" \
+            ios/App/App/Info.plist
+      - name: Build unsigned iOS device app
+        script: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Package unsigned IPA
+        script: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build && zip -qr nazzilha-unsigned.ipa Payload
+          ls -lh nazzilha-unsigned.ipa
+    artifacts:
+      - build/nazzilha-unsigned.ipa
