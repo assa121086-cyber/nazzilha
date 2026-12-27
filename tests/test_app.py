@@ -507,3 +507,29 @@ def test_pwa_stays_in_app_markup(client):
     assert "window.location" not in home
     # إلغاء المشاركة يبقي الملف جاهزًا بزر واضح
     assert "أُلغيت المشاركة" in home
+
+
+def test_bundle_id_fixed_everywhere():
+    """Bundle ID ثابت com.nazzilha.app في كل المواضع — شرط التجديد المجاني الآمن."""
+    import json as _json
+    root = Path(__file__).resolve().parent.parent
+    config = _json.loads((root / "capacitor.config.json").read_text(encoding="utf-8"))
+    assert config["appId"] == "com.nazzilha.app"
+    prepare = (root / "scripts" / "prepare-ios.mjs").read_text(encoding="utf-8")
+    assert 'const APP_ID = "com.nazzilha.app"' in prepare
+    assert "PRODUCT_BUNDLE_IDENTIFIER" in prepare
+    workflow = (root / ".github" / "workflows" / "ios-build.yml").read_text(encoding="utf-8")
+    assert "com.nazzilha.app" in workflow
+    assert "nazzilha-unsigned.ipa" in workflow
+    assert "CODE_SIGNING_ALLOWED=NO" in workflow
+    assert not (root / ".github" / "workflows" / "ios.yml").exists()
+
+
+def test_history_export_import_markup(client):
+    home = client.get("/").text
+    for needle in ('id="exportHistoryBtn"', "تصدير السجل (JSON)",
+                   'id="importHistoryBtn"', "استيراد السجل",
+                   'id="importHistoryFile"', "validateImportedHistory",
+                   "mergeHistory", "HISTORY_IMPORT_MAX_BYTES",
+                   "com.nazzilha.app"):
+        assert needle in home
