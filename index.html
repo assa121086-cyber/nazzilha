@@ -217,6 +217,48 @@
     background:rgba(124,58,237,.1); border:1px solid rgba(124,58,237,.4);
     border-radius:13px; padding:13px 14px; font-size:13.5px; line-height:1.8; color:#ddd6fe;
   }
+  /* شريط سفلي ثابت: رجوع فوري دون مغادرة التطبيق */
+  body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  .app-bar{
+    position:fixed; inset-inline:0; bottom:0; z-index:50;
+    display:flex; align-items:center; gap:10px;
+    padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+    background:rgba(10,9,14,.92); backdrop-filter:blur(10px);
+    border-top:1px solid var(--border);
+  }
+  .app-bar .bar-title{font-weight:700; font-size:15px; white-space:nowrap}
+  .app-bar .bar-hint{color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #backBtn{
+    min-width:96px; min-height:44px; padding:9px 16px; flex:none;
+    background:var(--surface-2); color:var(--text);
+    border:1.5px solid var(--border); border-radius:12px;
+    font-family:inherit; font-size:15.5px; font-weight:700; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    touch-action:manipulation;
+  }
+  #backBtn:active{transform:scale(.98)}
+  #backBtn:focus-visible{outline:3px solid var(--purple-light); outline-offset:2px}
+  #toast{
+    position:fixed; inset-inline:16px; bottom:calc(76px + env(safe-area-inset-bottom));
+    z-index:60; max-width:420px; margin:0 auto; text-align:center;
+    background:#1e1a28; color:var(--text); border:1px solid var(--purple);
+    border-radius:13px; padding:12px 16px; font-size:14.5px; font-weight:600; line-height:1.6;
+    box-shadow:0 14px 36px rgba(0,0,0,.6);
+    opacity:0; transform:translateY(10px); pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;
+  }
+  #toast.show{opacity:1; transform:none}
+  #toast.toast-error{border-color:#5b2126; background:#2a1215; color:#fecaca}
+  #toast.toast-success{border-color:#1e4630; background:#0d2016; color:#bbf7d0}
+  #saveReadyBtn{margin-top:14px; display:none}
+  #saveReadyBtn.show{display:inline-flex}
+  #largeWarn{
+    display:none; margin-top:14px; border-radius:13px; padding:14px 15px;
+    background:rgba(250,204,21,.07); border:1px solid rgba(250,204,21,.4);
+    color:#fde68a; font-size:14.5px; line-height:1.8;
+  }
+  #largeWarn.show{display:block}
+  #largeWarn .btn{margin-top:11px; min-height:48px}
   footer{text-align:center; color:#6b657c; font-size:13px; padding:0 16px 22px; line-height:1.9}
   @media (max-width:400px){
     .logo{font-size:44px}
@@ -300,8 +342,16 @@
            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
         <div class="progress-fill" id="progressFill"></div>
       </div>
-      <p class="progress-note">يُجهَّز الملف على السيرفر ثم يبدأ التنزيل على جهازك تلقائيًا. لا تُغلق الصفحة.</p>
+      <p class="progress-note" id="progressNote">يُجهَّز الملف على السيرفر ثم يبدأ التنزيل على جهازك تلقائيًا. لا تُغلق الصفحة.</p>
       <button id="cancelBtn" class="btn btn-danger" type="button">إلغاء التحميل</button>
+    </div>
+
+    <button id="saveReadyBtn" class="btn btn-yellow" type="button">حفظ في الاستديو</button>
+
+    <div id="largeWarn" role="alert">
+      <span id="largeWarnText"></span>
+      <button id="largeContinueBtn" class="btn btn-ghost" type="button" style="width:100%">متابعة التنزيل رغم الحجم</button>
+      <button id="largeLowerBtn" class="btn btn-ghost" type="button" style="width:100%">اختيار جودة أقل</button>
     </div>
   </section>
 
@@ -333,6 +383,12 @@
   نزّلها — أداة لتحميل المحتوى الذي تملك حق تحميله فقط.<br>
   لا تُحفظ ملفاتك على السيرفر؛ تُحذف مباشرة بعد إرسالها إليك.
 </footer>
+<nav class="app-bar" aria-label="شريط التطبيق">
+  <button id="backBtn" type="button" aria-label="رجوع لبداية التطبيق">&#8594; رجوع</button>
+  <span class="bar-title">نزّلها.</span>
+  <span class="bar-hint">تبقى داخل التطبيق دائمًا</span>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
 <div class="filmstrip bottom" aria-hidden="true"></div>
 
 <script>
@@ -364,6 +420,13 @@ function plugin(name) {
 }
 let activeJobId = null;
 let pollTimer = null;
+// حالة تدفق التحميل: جيل يبطل أي عمل جارٍ عند الرجوع/الإلغاء،
+// وملف جاهز بالذاكرة يعيد فتح المشاركة دون أي تنقّل أو شاشة ملء.
+let flowGen = 0;
+let deviceAbort = null;   // AbortController لسحب الملف للجهاز
+let readyFile = null;     // {file, filename, isAudio} بعد اكتمال السحب
+let pendingLarge = null;  // {filePath, filename, isAudio, gen} بانتظار قرار الحجم الكبير
+const LARGE_BLOB_MB = 120;
 
 const STAGES = {
   queued: "في الانتظار…",
@@ -374,10 +437,19 @@ const STAGES = {
   saving: "جارٍ الحفظ في الاستديو…",
 };
 
+let toastTimer = null;
+function showToast(message, type) {
+  const toast = $("toast");
+  toast.textContent = message;
+  toast.className = "show" + (type ? " toast-" + type : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.className = ""; }, 3600);
+}
 function showError(message) {
   errorText.textContent = message;
   errorBox.classList.add("show");
   successBox.classList.remove("show");
+  showToast("صار خطأ — التفاصيل بالبطاقة", "error");
   errorBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 function hideAlerts() {
@@ -526,6 +598,9 @@ function renderResult(info) {
 
   progressBox.classList.remove("show");
   downloadBtn.style.display = "";
+  readyFile = null; pendingLarge = null;
+  $("saveReadyBtn").classList.remove("show");
+  $("largeWarn").classList.remove("show");
   resultCard.classList.add("show");
   resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -545,6 +620,10 @@ function addDuration(info) {
 downloadBtn.addEventListener("click", async () => {
   if (!currentUrl) return;
   hideAlerts();
+  flowGen++;
+  readyFile = null; pendingLarge = null;
+  $("saveReadyBtn").classList.remove("show");
+  $("largeWarn").classList.remove("show");
   setBusy(downloadBtn, true, "جارٍ بدء التحميل…");
   try {
     const job = await postJson("/api/jobs", { url: currentUrl, quality: selectedQuality });
@@ -560,20 +639,22 @@ downloadBtn.addEventListener("click", async () => {
   }
 });
 
-function updateProgress(pct, status) {
+function updateProgress(pct, status, note) {
   const value = Math.max(0, Math.min(100, Math.round(pct)));
   progressFill.style.width = value + "%";
   progressPct.textContent = value + "%";
   progressTrack.setAttribute("aria-valuenow", String(value));
   progressStage.textContent = STAGES[status] || "جارٍ العمل…";
+  if (note !== undefined) $("progressNote").textContent = note;
 }
 
-function finishSuccess(message) {
+function finishSuccess(message, toastMsg) {
   addToHistory({ title: currentTitle, url: currentUrl, quality: selectedQuality, time: Date.now() });
   progressBox.classList.remove("show");
   downloadBtn.style.display = "";
   $("successText").innerHTML = message;
   successBox.classList.add("show");
+  showToast(toastMsg || "تم ✅", "success");
   successBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 function finishError(message) {
@@ -586,10 +667,13 @@ async function deliverFile(jobId, filename) {
   const filePath = "/api/jobs/" + encodeURIComponent(jobId) + "/file";
   const isAudio = selectedQuality === "audio" || /\.mp3$/i.test(filename || "");
   const safeName = filename || (isAudio ? "nazzilha-audio.mp3" : "nazzilha-video.mp4");
+  const gen = flowGen;
   try {
     if (IS_NATIVE) await deliverNative(filePath, safeName, isAudio, jobId);
-    else await deliverWeb(filePath, safeName, isAudio);
+    else await deliverWeb(filePath, safeName, isAudio, gen, false);
   } catch (e) {
+    if (e && e.name === "AbortError") return; // رجوع/إلغاء: الواجهة رجعت أصلًا
+    if (gen !== flowGen) return;
     finishError(e && e.message ? e.message : "تعذّر إتمام التحميل. حاول مرة أخرى.");
   }
 }
@@ -635,7 +719,7 @@ async function deliverNative(filePath, filename, isAudio, jobId) {
     } else {
       updateProgress(99, "saving");
       await MediaSaver.saveVideo({ path: uri, fileName: filename });
-      finishSuccess("انحفظ الفيديو في الاستديو ✅ افتح تطبيق الصور وتلقاه في أحدث العناصر.");
+      finishSuccess("انحفظ الفيديو في الاستديو ✅ افتح تطبيق الصور وتلقاه في أحدث العناصر.", "انحفظ في الاستديو ✅");
     }
   } catch (e) {
     if (e && /denied|permission|access/i.test(String(e.message || e.code || ""))) {
@@ -648,41 +732,51 @@ async function deliverNative(filePath, filename, isAudio, jobId) {
   }
 }
 
-// في المتصفح: مشاركة الملف نفسه إن دعمها الجهاز، وإلا التنزيل العادي.
-async function deliverWeb(filePath, filename, isAudio) {
-  const mime = isAudio ? "audio/mpeg" : "video/mp4";
-  const canShareFile = !!(navigator.canShare && navigator.share);
-  // الملفات الكبيرة لا تُحمَّل كـblob بالذاكرة؛ تنزيل مباشر أأمن
-  if (!canShareFile || (selectedApproxMb && selectedApproxMb > 120)) {
-    const a = document.createElement("a");
-    a.href = API_BASE + filePath;
-    a.download = "";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    finishSuccess("بدأ تنزيل الملف على جهازك. إن لم يبدأ، تحقق من إشعارات المتصفح أو حاول مرة أخرى.<br>" +
-      "لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو»، " +
-      "وعلى أندرويد افتح الملف من «التنزيلات» واختر «حفظ في المعرض/الاستديو» إن ظهر الخيار.");
-    return;
-  }
-  updateProgress(0, "device");
-  const res = await fetch(API_BASE + filePath);
+// في المتصفح/PWA: نبقى داخل الواجهة دائمًا — لا تنقّل لرابط الملف ولا
+// عارض فيديو بملء الشاشة. نسحب الملف بـfetch متدفق مع تقدم داخل البطاقة،
+// ثم Sheet مشاركة بالملف إن توفرت، وإلا تنزيل blob بـa[download].
+function shareFilesSupported() {
+  if (!navigator.share || !navigator.canShare) return false;
+  try {
+    return navigator.canShare({ files: [new File(["x"], "x.mp4", { type: "video/mp4" })] });
+  } catch (e) { return false; }
+}
+
+async function fetchFileBlob(filePath, gen) {
+  deviceAbort = new AbortController();
+  updateProgress(0, "device", "جارٍ سحب الملف إلى جهازك… لا تُغلق الصفحة.");
+  const res = await fetch(API_BASE + filePath, { signal: deviceAbort.signal });
   if (!res.ok) throw new Error("تعذّر تنزيل الملف من السيرفر. حاول مرة أخرى.");
-  const blob = await res.blob();
-  const file = new File([blob], filename, { type: blob.type || mime });
-  if (navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: currentTitle || "نزّلها." });
-      finishSuccess(isAudio
-        ? "تمت مشاركة الصوت. اختر «حفظ في الملفات» إن أردت الاحتفاظ به على جهازك."
-        : "تمت المشاركة. إن اخترت «حفظ الفيديو» بتلقاه في الاستديو.");
-      return;
-    } catch (e) {
-      if (e && e.name === "AbortError") {
-        // ألغى المستخدم المشاركة؛ نزّل الملف من نفس الـblob حتى لا يضيع
-      } else { /* أي فشل آخر: تنزيل عادي أدناه */ }
+  const total = Number(res.headers.get("Content-Length")) || 0;
+  const type = res.headers.get("Content-Type") || "application/octet-stream";
+  if (!res.body || !res.body.getReader) {
+    const blob = await res.blob();
+    updateProgress(100, "device", "وصل الملف إلى جهازك.");
+    return blob;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (gen !== flowGen) { try { await reader.cancel(); } catch (e) {} throw new DOMException("aborted", "AbortError"); }
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    const mb = (received / 1048576).toFixed(1);
+    if (total > 0) {
+      updateProgress(Math.min(99, (received / total) * 100), "device",
+        "\u2066" + mb + " / " + (total / 1048576).toFixed(1) + " MB\u2069 — لا تُغلق الصفحة.");
+    } else {
+      updateProgress(50, "device", "وصل \u2066" + mb + " MB\u2069 حتى الآن — لا تُغلق الصفحة.");
     }
   }
+  updateProgress(100, "device", "وصل الملف إلى جهازك (\u2066" + (received / 1048576).toFixed(1) + " MB\u2069).");
+  return new Blob(chunks, { type });
+}
+
+function downloadBlobInPage(blob, filename) {
+  // a[download] على blob: تنزيل دون مغادرة الصفحة ودون عارض ملء شاشة
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -691,8 +785,104 @@ async function deliverWeb(filePath, filename, isAudio) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
-  finishSuccess("بدأ تنزيل الملف على جهازك. لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو».");
 }
+
+async function shareReadyFile() {
+  if (!readyFile) return;
+  const { file, isAudio } = readyFile;
+  try {
+    await navigator.share({ files: [file], title: currentTitle || "نزّلها." });
+    readyFile = null;
+    $("saveReadyBtn").classList.remove("show");
+    finishSuccess(isAudio
+      ? "تمت مشاركة الصوت. اختر «حفظ في الملفات» إن أردت الاحتفاظ به على جهازك."
+      : "تمت المشاركة. إن اخترت «حفظ الفيديو» بتلقاه في الاستديو، وأنت باقٍ داخل التطبيق.",
+      isAudio ? "تمت المشاركة ✅" : "انحفظ في الاستديو ✅");
+  } catch (e) {
+    if (e && e.name === "AbortError") {
+      // إلغاء المشاركة: لا تنقّل ولا شاشة سوداء — الملف جاهز بزر واضح
+      progressBox.classList.remove("show");
+      downloadBtn.style.display = "";
+      $("saveReadyBtn").textContent = isAudio ? "مشاركة الصوت" : "حفظ في الاستديو";
+      $("saveReadyBtn").classList.add("show");
+      showToast("أُلغيت المشاركة — الملف جاهز، اضغط «حفظ في الاستديو» متى ما بغيت");
+      return;
+    }
+    // فشل مشاركة غير الإلغاء: تنزيل blob داخل الصفحة بديلًا
+    downloadBlobInPage(file, file.name);
+    readyFile = null;
+    $("saveReadyBtn").classList.remove("show");
+    finishSuccess("بدأ تنزيل الملف على جهازك دون مغادرة التطبيق. لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو».",
+      "بدأ التنزيل ✅");
+  }
+}
+
+$("saveReadyBtn").addEventListener("click", async () => {
+  if (!readyFile) return;
+  if (shareFilesSupported()) { await shareReadyFile(); return; }
+  downloadBlobInPage(readyFile.file, readyFile.file.name);
+  readyFile = null;
+  $("saveReadyBtn").classList.remove("show");
+  finishSuccess("بدأ تنزيل الملف على جهازك دون مغادرة التطبيق.", "بدأ التنزيل ✅");
+});
+
+async function deliverWeb(filePath, filename, isAudio, gen, forceLarge) {
+  const mime = isAudio ? "audio/mpeg" : "video/mp4";
+  // الحجم الكبير: blob بالذاكرة خطر على iOS، والتنقّل المباشر يفتح ملء
+  // الشاشة — فلا هذا ولا ذاك: تحذير داخل البطاقة وخيارا متابعة واعية
+  // (سحب متدفق ثم مشاركة/تنزيل blob) أو جودة أقل، والواجهة ظاهرة.
+  if (!forceLarge && selectedApproxMb && selectedApproxMb > LARGE_BLOB_MB) {
+    pendingLarge = { filePath, filename, isAudio, gen };
+    progressBox.classList.remove("show");
+    downloadBtn.style.display = "";
+    $("largeWarnText").textContent =
+      "حجم هذا الملف كبير (≈ " + selectedApproxMb + " MB). سحبه كاملًا لذاكرة الجهاز قد يثقّل الآيفون. " +
+      "الأسهل اختيار جودة أقل، أو تابع التنزيل وبيبقى داخل التطبيق مع شريط تقدم.";
+    $("largeWarn").classList.add("show");
+    $("largeWarn").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    showToast("الملف كبير — اختر من البطاقة");
+    return;
+  }
+  const blob = await fetchFileBlob(filePath, gen);
+  if (gen !== flowGen) return;
+  const file = new File([blob], filename, { type: blob.type || mime });
+  readyFile = { file, filename, isAudio };
+  if (shareFilesSupported() && navigator.canShare({ files: [file] })) {
+    await shareReadyFile();
+    return;
+  }
+  // لا مشاركة ملفات (أندرويد/سطح مكتب غالبًا): تنزيل blob دون مغادرة
+  // الصفحة، مع بقاء زر صريح لإعادة التنزيل إن حجبه المتصفح.
+  downloadBlobInPage(blob, filename);
+  $("saveReadyBtn").textContent = "تنزيل الملف مرة ثانية";
+  $("saveReadyBtn").classList.add("show");
+  finishSuccess("بدأ تنزيل الملف على جهازك دون مغادرة التطبيق. إن لم يبدأ، اضغط «تنزيل الملف مرة ثانية».<br>" +
+    "لحفظه في الاستديو: على آيفون افتح «التنزيلات» في سفاري ثم شارك الملف واختر «حفظ الفيديو»، " +
+    "وعلى أندرويد افتح الملف من «التنزيلات» واختر «حفظ في المعرض/الاستديو» إن ظهر الخيار.",
+    "بدأ التنزيل ✅");
+}
+
+$("largeContinueBtn").addEventListener("click", async () => {
+  if (!pendingLarge) return;
+  const p = pendingLarge;
+  pendingLarge = null;
+  $("largeWarn").classList.remove("show");
+  hideAlerts();
+  downloadBtn.style.display = "none";
+  progressBox.classList.add("show");
+  try {
+    await deliverWeb(p.filePath, p.filename, p.isAudio, p.gen, true);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    finishError(e && e.message ? e.message : "تعذّر إتمام التحميل. حاول مرة أخرى.");
+  }
+});
+$("largeLowerBtn").addEventListener("click", () => {
+  pendingLarge = null;
+  $("largeWarn").classList.remove("show");
+  showToast("اختر جودة أقل ثم اضغط زر التحميل");
+  $("qualities").scrollIntoView({ behavior: "smooth", block: "center" });
+});
 
 async function pollJob() {
   clearTimeout(pollTimer);
@@ -722,26 +912,41 @@ async function pollJob() {
   }
 }
 
-$("cancelBtn").addEventListener("click", async () => {
-  if (!activeJobId) return;
+async function cancelActiveFlow() {
+  flowGen++;
+  clearTimeout(pollTimer);
+  if (deviceAbort) { try { deviceAbort.abort(); } catch (e) {} deviceAbort = null; }
   const id = activeJobId;
   activeJobId = null;
-  clearTimeout(pollTimer);
-  try { await api("/api/jobs/" + encodeURIComponent(id), { method: "DELETE" }); } catch (e) { /* تجاهل */ }
+  if (id) {
+    try { await api("/api/jobs/" + encodeURIComponent(id), { method: "DELETE" }); } catch (e) { /* تجاهل */ }
+  }
+}
+$("cancelBtn").addEventListener("click", async () => {
+  await cancelActiveFlow();
   progressBox.classList.remove("show");
   downloadBtn.style.display = "";
-  showError("أُلغي التحميل.");
+  showToast("أُلغي التحميل");
 });
 
-$("againBtn").addEventListener("click", () => {
+async function resetToInput(toastMsg) {
+  const wasBusy = !!activeJobId || progressBox.classList.contains("show");
+  await cancelActiveFlow();
   hideAlerts();
+  progressBox.classList.remove("show");
+  downloadBtn.style.display = "";
   resultCard.classList.remove("show");
+  readyFile = null; pendingLarge = null;
+  $("saveReadyBtn").classList.remove("show");
+  $("largeWarn").classList.remove("show");
   urlInput.value = "";
   syncClearBtn();
   currentUrl = "";
-  urlInput.focus();
   window.scrollTo({ top: 0, behavior: "smooth" });
-});
+  showToast(toastMsg || (wasBusy ? "أُلغي التحميل ورجعنا للبداية" : "رجعنا للبداية"));
+}
+$("backBtn").addEventListener("click", () => { resetToInput(); });
+$("againBtn").addEventListener("click", () => { resetToInput("جاهز لفيديو ثاني ✅"); });
 
 // ---- سجل «اللي حملته» (localStorage على جهاز المستخدم فقط) ----
 const HISTORY_KEY = "nazzilha-history-v1";
