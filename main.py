@@ -73,6 +73,17 @@ JOB_TTL_SEC = _env_int("JOB_TTL_SEC", 600)                     # بقاء الم
 TRUST_PROXY = os.environ.get("TRUST_PROXY", "0").strip() in ("1", "true", "True")
 TMP_ROOT = os.environ.get("DOWNLOAD_TMP_DIR", "").strip() or None
 MAX_URL_LENGTH = 2048
+
+
+def _make_tmpdir(prefix: str) -> Path:
+    """ينشئ مجلدًا مؤقتًا، مع إنشاء جذر المؤقتات إن غاب.
+
+    على Render يُركَّب /tmp فارغًا وقت التشغيل، فالمجلد المنشأ في
+    Dockerfile وقت البناء لا يكون موجودًا؛ لذلك ننشئه هنا دائمًا.
+    """
+    if TMP_ROOT:
+        Path(TMP_ROOT).mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=TMP_ROOT))
 ALLOWED_QUALITIES = ("best", "1080", "720", "480", "360", "audio")
 
 
@@ -880,7 +891,7 @@ async def api_download(payload: DownloadRequest, request: Request) -> FileRespon
     quality = _check_quality(payload.quality)
     url = await _validate_and_preflight(payload.url)
     download_slots.acquire(ip)
-    tmpdir = Path(tempfile.mkdtemp(prefix="nazzilha-", dir=TMP_ROOT))
+    tmpdir = _make_tmpdir("nazzilha-")
     try:
         result = await asyncio.to_thread(run_download, url, quality, tmpdir)
     except BaseException:
@@ -905,7 +916,7 @@ async def api_create_job(payload: DownloadRequest, request: Request) -> dict[str
     url = await _validate_and_preflight(payload.url)
     download_slots.acquire(ip)
     job = Job(id=uuid.uuid4().hex, ip=ip, slot_held=True)
-    job.tmpdir = Path(tempfile.mkdtemp(prefix="nazzilha-job-", dir=TMP_ROOT))
+    job.tmpdir = _make_tmpdir("nazzilha-job-")
     with jobs_lock:
         jobs[job.id] = job
     asyncio.create_task(_run_job(job, url, quality))
