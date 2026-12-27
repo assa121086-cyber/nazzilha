@@ -289,7 +289,7 @@
     <p class="quality-label" id="qualityLabel">اختر الجودة</p>
     <div class="qualities" id="qualities" role="radiogroup" aria-labelledby="qualityLabel"></div>
 
-    <button id="downloadBtn" class="btn btn-yellow" type="button">تحميل الآن</button>
+    <button id="downloadBtn" class="btn btn-yellow" type="button">نزّل واحفظ في الاستديو</button>
 
     <div id="progressBox" aria-live="polite">
       <div class="progress-head">
@@ -352,7 +352,7 @@ let selectedApproxMb = null;
 // داخل تطبيق Capacitor (iOS) نكلّم سيرفر Render مباشرة؛ في المتصفح نسبيًا.
 const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const API_BASE = IS_NATIVE ? "https://nazzilha-afcd.onrender.com" : "";
-const DOWNLOAD_LABEL = IS_NATIVE ? "تحميل وحفظ في الاستديو" : "تحميل الآن";
+const DOWNLOAD_LABEL = "نزّل واحفظ في الاستديو";
 const _plugins = {};
 function plugin(name) {
   if (!_plugins[name]) {
