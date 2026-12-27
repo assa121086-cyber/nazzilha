@@ -209,7 +209,8 @@
   .history-meta{color:var(--muted); font-size:12.5px; margin-top:4px; line-height:1.7}
   .history-url{color:var(--purple-light); font-size:12px; direction:ltr; unicode-bidi:isolate; text-align:left;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:5px}
-  .history-actions{display:flex; gap:8px; margin-top:11px}
+  .history-redownload{width:100%; min-height:44px; margin-top:11px; padding:9px 6px; font-size:14px; border-radius:11px}
+  .history-actions{display:flex; gap:8px; margin-top:8px}
   .history-actions .btn{flex:1; min-height:44px; padding:9px 6px; font-size:13.5px; border-radius:11px}
   .history-actions .btn-delete{color:var(--danger); border-color:#5b2126; flex:0 0 74px}
   .history-backup{display:flex; gap:8px; margin-top:14px}
@@ -360,6 +361,7 @@
 
   <div class="alert alert-error" id="errorBox" role="alert">
     <span id="errorText"></span>
+    <button id="retryBtn" class="btn btn-ghost" type="button" style="width:100%" hidden>حاول مرة ثانية</button>
   </div>
   <div class="alert alert-success" id="successBox" role="status">
     <span id="successText">بدأ تنزيل الملف على جهازك. إن لم يبدأ، تحقق من إشعارات المتصفح أو حاول مرة أخرى.<br>
@@ -454,12 +456,39 @@ function showToast(message, type) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.className = ""; }, 3600);
 }
-function showError(message) {
+let retryAction = null; // آخر خطوة فاشلة يعيدها زر «حاول مرة ثانية»
+function showError(message, retry) {
   errorText.textContent = message;
+  retryAction = typeof retry === "function" ? retry : null;
+  $("retryBtn").hidden = !retryAction;
   errorBox.classList.add("show");
   successBox.classList.remove("show");
   showToast("صار خطأ — التفاصيل بالبطاقة", "error");
   errorBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("retryBtn").addEventListener("click", () => {
+  const action = retryAction;
+  retryAction = null;
+  $("retryBtn").hidden = true;
+  if (action) action();
+});
+function haptic(pattern) {
+  // اهتزاز خفيف حيث يدعمه الجهاز (أندرويد)؛ آيفون يتجاهله بهدوء
+  try { if (navigator.vibrate) navigator.vibrate(pattern || 30); } catch (e) { /* تجاهل */ }
+}
+// لصق ذكي: نص المشاركة يجي فيه كلام حول الرابط — نستخرج الرابط وحده
+function extractUrl(text) {
+  if (!text) return "";
+  const match = String(text).match(/https?:\/\/[^\s<>"'«»]+/i);
+  if (!match) return "";
+  let url = match[0];
+  [["(", ")"], ["[", "]"], ["{", "}"]].forEach(([open, close]) => {
+    while (url.endsWith(close) &&
+           url.split(close).length > url.split(open).length) {
+      url = url.slice(0, -1);
+    }
+  });
+  return url.replace(/[.,;:!?؟،؛…]+$/, "");
 }
 function hideAlerts() {
   errorBox.classList.remove("show");
@@ -507,38 +536,74 @@ clearBtn.addEventListener("click", () => {
 pasteBtn.addEventListener("click", async () => {
   try {
     const text = await navigator.clipboard.readText();
-    if (text) { urlInput.value = text.trim(); syncClearBtn(); urlInput.focus(); }
-    else urlInput.focus();
+    const url = extractUrl(text);
+    if (url) {
+      urlInput.value = url;
+      syncClearBtn();
+      fetchInfo(url); // لصق صحيح = جلب فوري، دون ضغطة ثانية
+    } else if (text && text.trim()) {
+      urlInput.value = text.trim();
+      syncClearBtn();
+      showError("ما لقينا رابطًا في اللي لصقته. انسخ رابط الفيديو نفسه وحاول.");
+    } else {
+      urlInput.focus();
+      showToast("الحافظة فارغة — انسخ رابط الفيديو أولًا");
+    }
   } catch (e) {
     urlInput.focus();
     showError("لم يسمح المتصفح باللصق التلقائي. الصق الرابط يدويًا في الحقل.");
   }
 });
 
+// لصق يدوي داخل الحقل: ننظّف نص المشاركة ونجلب فورًا
+urlInput.addEventListener("paste", (e) => {
+  const text = e.clipboardData ? e.clipboardData.getData("text") : "";
+  const url = extractUrl(text);
+  if (!url) return;
+  e.preventDefault();
+  urlInput.value = url;
+  syncClearBtn();
+  fetchInfo(url);
+});
+
 urlInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") fetchBtn.click();
 });
 
-fetchBtn.addEventListener("click", async () => {
-  const url = urlInput.value.trim();
+let fetching = false;
+async function fetchInfo(rawUrl) {
+  const url = extractUrl(rawUrl) || String(rawUrl || "").trim();
   hideAlerts();
   if (!url) { showError("الصق رابط الفيديو أولًا."); urlInput.focus(); return; }
   if (!/^https?:\/\//i.test(url)) {
     showError("الرابط غير صالح. الصق رابطًا كاملًا يبدأ بـ http أو https.");
     urlInput.focus(); return;
   }
+  if (fetching) return;
+  fetching = true;
+  urlInput.value = url;
+  syncClearBtn();
   setBusy(fetchBtn, true, "جارٍ جلب البيانات…");
   resultCard.classList.remove("show");
+  // السيرفر المجاني ينام بعد الخمول وأول طلب يصحّيه: نطمئن بدل الصمت
+  const slowTimer = setTimeout(() => {
+    setBusy(fetchBtn, true, "السيرفر يصحى… ثواني ويكمل");
+    showToast("أول طلب بعد فترة يأخذ ثواني زيادة — انتظر شوي");
+  }, 4000);
   try {
     const info = await postJson("/api/info", { url });
     currentUrl = url;
+    try { sessionStorage.setItem("nazzilha-last-url", url); } catch (e) { /* تجاهل */ }
     renderResult(info);
   } catch (e) {
-    showError(e.message);
+    showError(e.message, () => fetchInfo(url));
   } finally {
+    clearTimeout(slowTimer);
+    fetching = false;
     setBusy(fetchBtn, false, "جلب بيانات الفيديو");
   }
-});
+}
+fetchBtn.addEventListener("click", () => fetchInfo(urlInput.value));
 
 function renderResult(info) {
   const thumbWrap = $("thumbWrap");
@@ -577,8 +642,11 @@ function renderResult(info) {
   const qualities = info.qualities && info.qualities.length
     ? info.qualities
     : [{ value: "best", label: "أفضل جودة", approx_size_mb: null }];
-  // الافتراضي: 720p إن توفرت، وإلا أفضل جودة
-  selectedQuality = qualities.some((q) => q.value === "720") ? "720" : qualities[0].value;
+  // الافتراضي: جودتك المفضلة من آخر مرة إن توفرت، وإلا 720p، وإلا الأفضل
+  let preferred = "";
+  try { preferred = localStorage.getItem("nazzilha-quality") || ""; } catch (e) { /* تجاهل */ }
+  selectedQuality = qualities.some((q) => q.value === preferred) ? preferred
+    : qualities.some((q) => q.value === "720") ? "720" : qualities[0].value;
   selectedApproxMb = (qualities.find((q) => q.value === selectedQuality) || {}).approx_size_mb || null;
   qualities.forEach((q) => {
     const btn = document.createElement("button");
@@ -599,6 +667,8 @@ function renderResult(info) {
     btn.addEventListener("click", () => {
       selectedQuality = q.value;
       selectedApproxMb = q.approx_size_mb || null;
+      try { localStorage.setItem("nazzilha-quality", q.value); } catch (e) { /* تجاهل */ }
+      haptic(10);
       qBox.querySelectorAll(".quality").forEach((el) =>
         el.setAttribute("aria-checked", el === btn ? "true" : "false"));
     });
@@ -642,7 +712,7 @@ downloadBtn.addEventListener("click", async () => {
     updateProgress(job.percent || 0, job.status || "queued");
     pollJob();
   } catch (e) {
-    showError(e.message);
+    showError(e.message, () => downloadBtn.click());
   } finally {
     setBusy(downloadBtn, false, DOWNLOAD_LABEL);
   }
@@ -658,6 +728,7 @@ function updateProgress(pct, status, note) {
 }
 
 function finishSuccess(message, toastMsg) {
+  haptic([30, 60, 30]);
   addToHistory({ title: currentTitle, url: currentUrl, quality: selectedQuality, time: Date.now() });
   progressBox.classList.remove("show");
   downloadBtn.style.display = "";
@@ -669,7 +740,7 @@ function finishSuccess(message, toastMsg) {
 function finishError(message) {
   progressBox.classList.remove("show");
   downloadBtn.style.display = "";
-  showError(message);
+  showError(message, currentUrl ? () => downloadBtn.click() : null);
 }
 
 async function deliverFile(jobId, filename) {
@@ -909,17 +980,31 @@ async function pollJob() {
       activeJobId = null;
       progressBox.classList.remove("show");
       downloadBtn.style.display = "";
-      showError(job.error && job.error.message ? job.error.message : "تعذّر إتمام التحميل. حاول مرة أخرى.");
+      showError(job.error && job.error.message ? job.error.message : "تعذّر إتمام التحميل. حاول مرة أخرى.",
+        currentUrl ? () => downloadBtn.click() : null);
       return;
     }
     pollTimer = setTimeout(pollJob, 800);
   } catch (e) {
+    // انقطاع عابر أثناء المتابعة: المهمة قد تكمل على السيرفر،
+    // فإعادة المحاولة تستأنف متابعة نفس المهمة لا تحميلًا جديدًا
+    const jobId = activeJobId;
     activeJobId = null;
     progressBox.classList.remove("show");
     downloadBtn.style.display = "";
-    showError(e.message);
+    showError(e.message, jobId ? () => {
+      hideAlerts();
+      activeJobId = jobId;
+      downloadBtn.style.display = "none";
+      progressBox.classList.add("show");
+      pollJob();
+    } : null);
   }
 }
+// الرجوع للتطبيق بعد تبديله: حدّث التقدم فورًا بدل انتظار الدورة
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && activeJobId) pollJob();
+});
 
 async function cancelActiveFlow() {
   flowGen++;
@@ -951,6 +1036,7 @@ async function resetToInput(toastMsg) {
   urlInput.value = "";
   syncClearBtn();
   currentUrl = "";
+  try { sessionStorage.removeItem("nazzilha-last-url"); } catch (e) { /* تجاهل */ }
   window.scrollTo({ top: 0, behavior: "smooth" });
   showToast(toastMsg || (wasBusy ? "أُلغي التحميل ورجعنا للبداية" : "رجعنا للبداية"));
 }
@@ -1026,6 +1112,21 @@ function renderHistory() {
     url.className = "history-url";
     url.textContent = item.url;
     li.appendChild(url);
+
+    const againBtn = document.createElement("button");
+    againBtn.type = "button";
+    againBtn.className = "btn btn-ghost history-redownload";
+    againBtn.textContent = "نزّله مرة ثانية";
+    againBtn.addEventListener("click", () => {
+      if (item.quality) {
+        try { localStorage.setItem("nazzilha-quality", item.quality); } catch (e) { /* تجاهل */ }
+      }
+      urlInput.value = item.url;
+      syncClearBtn();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      fetchInfo(item.url);
+    });
+    li.appendChild(againBtn);
 
     const actions = document.createElement("div");
     actions.className = "history-actions";
@@ -1142,6 +1243,11 @@ $("importHistoryFile").addEventListener("change", (e) => {
 });
 
 renderHistory();
+// تحديث الصفحة بالغلط لا يضيّع الرابط: نرجّعه للحقل دون جلب تلقائي
+try {
+  const lastUrl = sessionStorage.getItem("nazzilha-last-url");
+  if (lastUrl && !urlInput.value) urlInput.value = lastUrl;
+} catch (e) { /* تجاهل */ }
 syncClearBtn();
 if (IS_NATIVE) {
   downloadBtn.textContent = DOWNLOAD_LABEL;

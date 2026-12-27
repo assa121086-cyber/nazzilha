@@ -233,11 +233,34 @@ def _resolve_host(hostname: str) -> list[str]:
     return sorted({info[4][0] for info in infos})
 
 
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"'«»]+", re.IGNORECASE)
+_URL_TRAILING_PUNCT = ".,;:!?؟،؛…"
+
+
+def extract_url_from_text(raw: str) -> str:
+    """يستخرج أول رابط http(s) من نص مشاركة طويل فيه كلام حول الرابط.
+
+    نصوص المشاركة من المنصات تأتي غالبًا بعنوان وكلام قبل الرابط وبعده؛
+    نأخذ الرابط وحده ونقصّ علامات الترقيم والأقواس الملتصقة بآخره.
+    """
+    if not isinstance(raw, str):
+        return ""
+    match = _URL_IN_TEXT_RE.search(raw)
+    if not match:
+        return raw.strip()
+    url = match.group(0)
+    # أقواس الإغلاق الملتصقة من النص المحيط (ما لم تكن متوازنة داخل الرابط)
+    for opener, closer in (("(", ")"), ("[", "]"), ("{", "}")):
+        while url.endswith(closer) and url.count(closer) > url.count(opener):
+            url = url[:-1]
+    return url.rstrip(_URL_TRAILING_PUNCT)
+
+
 def validate_url(raw: str) -> str:
     """تحقق صارم من الرابط قبل تمريره إلى yt-dlp. يرفع ApiError عند الرفض."""
     if not isinstance(raw, str):
         raise err_invalid_url()
-    url = raw.strip()
+    url = extract_url_from_text(raw)
     if not url or len(url) > MAX_URL_LENGTH or any(ord(c) < 0x20 or c == " " for c in url):
         raise err_invalid_url()
     try:
@@ -851,12 +874,14 @@ async def _security_and_size(request: Request, call_next):
     return response
 
 
+# الحد أوسع من حد الرابط نفسه: قد يصل نص مشاركة طويل حول الرابط،
+# ويُستخرج الرابط منه ثم يُفحص طوله الصارم في validate_url.
 class InfoRequest(BaseModel):
-    url: str = Field(..., max_length=MAX_URL_LENGTH)
+    url: str = Field(..., max_length=8192)
 
 
 class DownloadRequest(BaseModel):
-    url: str = Field(..., max_length=MAX_URL_LENGTH)
+    url: str = Field(..., max_length=8192)
     quality: str = Field(default="best", max_length=16)
 
 
@@ -887,7 +912,12 @@ def _check_shortcut_quality(quality: str) -> str:
 
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8")
+    # no-cache: التحديثات تصل PWA فورًا بدل نسخة قديمة محفوظة
+    return FileResponse(
+        INDEX_HTML,
+        media_type="text/html; charset=utf-8",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/shortcut")
