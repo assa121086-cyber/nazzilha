@@ -404,3 +404,91 @@ def test_index_identity_and_history_markup(client):
     assert "اللي حملته" in html and "localStorage" in html
     for platform in ("يوتيوب", "إنستغرام", "تيك توك"):
         assert platform in html
+
+
+def test_cors_capacitor_origins_only(client):
+    for origin in ("capacitor://localhost", "https://localhost"):
+        r = client.get("/api/health", headers={"Origin": origin})
+        assert r.headers.get("access-control-allow-origin") == origin
+        pre = client.options(
+            "/api/jobs",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+        assert pre.status_code == 200
+        assert pre.headers.get("access-control-allow-origin") == origin
+    r = client.get("/api/health", headers={"Origin": "https://evil.example.com"})
+    assert "access-control-allow-origin" not in r.headers
+
+
+def test_native_app_wiring_in_index(client):
+    html = client.get("/").text
+    assert "isNativePlatform" in html
+    assert "https://nazzilha-afcd.onrender.com" in html
+    assert "MediaSaver" in html and "saveVideo" in html
+    assert "FileTransfer" in html and "downloadFile" in html
+    assert "انحفظ الفيديو في الاستديو" in html
+    assert "navigator.canShare" in html
+
+
+# ---- اختصار آيفون (حفظ في الاستديو) ----
+def test_shortcut_download_and_cleanup(client, clean_state):
+    r = client.get("/api/shortcut", params={"url": "https://example.com/v", "quality": "720"})
+    assert r.status_code == 200
+    assert r.content == FakeYDL.file_bytes
+    assert r.headers["content-type"].startswith("video/mp4")
+    cd = r.headers["content-disposition"]
+    assert cd.startswith("attachment;")
+    assert ".mp4" in cd
+    assert list(Path(clean_state).iterdir()) == []  # حُذفت المؤقتات بعد الإرسال
+
+
+def test_shortcut_default_quality_best(client, clean_state):
+    r = client.get("/api/shortcut", params={"url": "https://example.com/v"})
+    assert r.status_code == 200
+    assert r.content == FakeYDL.file_bytes
+    assert list(Path(clean_state).iterdir()) == []
+
+
+@pytest.mark.parametrize("quality", ["audio", "4k", "best; rm -rf"])
+def test_shortcut_rejects_non_video_quality(client, quality):
+    r = client.get("/api/shortcut", params={"url": "https://example.com/v", "quality": quality})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "invalid_quality"
+    assert "الاستديو" in r.json()["error"]["message"]
+
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1/admin",
+    "http://169.254.169.254/latest/meta-data/",
+    "https://evil.example.com/v",
+    "",
+])
+def test_shortcut_rejects_internal_url(client, url):
+    r = client.get("/api/shortcut", params={"url": url, "quality": "best"})
+    assert r.status_code in (400, 422)
+    assert r.json()["error"]["message"]  # خطأ عربي واضح
+
+
+def test_shortcut_failure_cleanup(client, clean_state):
+    FakeYDL.download_error = Exception("HTTP Error 403: Forbidden")
+    r = client.get("/api/shortcut", params={"url": "https://example.com/v", "quality": "best"})
+    assert r.status_code == 502
+    assert r.json()["error"]["code"] == "platform_blocked"
+    assert list(Path(clean_state).iterdir()) == []  # حُذفت المؤقتات بعد الفشل
+
+
+def test_shortcut_page_and_index_link(client):
+    r = client.get("/shortcut")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    for needle in ("حفظ في ألبوم الصور", "Save to Photo Album", "ترميز URL",
+                   "الحصول على محتويات URL", "/api/shortcut?url=", "quality=best",
+                   "حمّل فقط ما تملك حق تحميله"):
+        assert needle in r.text
+    home = client.get("/")
+    assert 'href="/shortcut"' in home.text
+    assert "اختصار آيفون: حفظ مباشر في الاستديو" in home.text
