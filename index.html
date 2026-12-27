@@ -212,6 +212,9 @@
   .history-actions{display:flex; gap:8px; margin-top:11px}
   .history-actions .btn{flex:1; min-height:44px; padding:9px 6px; font-size:13.5px; border-radius:11px}
   .history-actions .btn-delete{color:var(--danger); border-color:#5b2126; flex:0 0 74px}
+  .history-backup{display:flex; gap:8px; margin-top:14px}
+  .history-backup .btn{flex:1; min-height:44px; padding:9px 6px; font-size:13.5px; border-radius:11px}
+  .history-backup-note{color:var(--muted); font-size:12.5px; line-height:1.8; margin-top:8px; text-align:center}
   .save-note{
     display:flex; gap:10px; align-items:flex-start; margin-top:14px;
     background:rgba(124,58,237,.1); border:1px solid rgba(124,58,237,.4);
@@ -370,6 +373,12 @@
     </div>
     <p class="history-empty" id="historyEmpty">لسا ما حملت شي. أول فيديو تحمّله بيظهر هنا على جهازك فقط.</p>
     <ul class="history-list" id="historyList"></ul>
+    <div class="history-backup">
+      <button id="exportHistoryBtn" class="btn btn-ghost" type="button">تصدير السجل (JSON)</button>
+      <button id="importHistoryBtn" class="btn btn-ghost" type="button">استيراد السجل</button>
+      <input id="importHistoryFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p class="history-backup-note">صدّر نسخة احتياطية قبل تجديد التطبيق أو إعادة تثبيته، واستوردها بعده ليرجع سجلك كما كان.</p>
     <div class="save-note" role="note">
       <span id="saveNoteText"><strong>عشان يوصلك الفيديو للاستديو:</strong>
       على آيفون افتح «التنزيلات» في سفاري، افتح الملف، واضغط مشاركة ثم «حفظ الفيديو».
@@ -1051,6 +1060,87 @@ function renderHistory() {
     list.appendChild(li);
   });
 }
+// ---- نسخ احتياطي للسجل: تصدير/استيراد JSON (قبل تجديد التطبيق أو إعادة تثبيته) ----
+const HISTORY_EXPORT_VERSION = 1;
+const HISTORY_IMPORT_MAX_BYTES = 256 * 1024;
+const HISTORY_IMPORT_MAX_ITEMS = 100;
+
+function sanitizeHistoryItem(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const url = typeof raw.url === "string" ? raw.url.trim() : "";
+  if (!url || url.length > 2048) return null;
+  let parsed;
+  try { parsed = new URL(url); } catch (e) { return null; }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const title = typeof raw.title === "string" ? raw.title.slice(0, 300) : "";
+  const quality = Object.prototype.hasOwnProperty.call(QUALITY_LABELS, raw.quality) ? raw.quality : "best";
+  let time = typeof raw.time === "number" ? raw.time : Date.parse(raw.time);
+  if (!Number.isFinite(time) || time <= 0) time = Date.now();
+  return { title, url, quality, time };
+}
+function validateImportedHistory(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  if (data.version !== HISTORY_EXPORT_VERSION || !Array.isArray(data.items)) return null;
+  if (data.items.length > HISTORY_IMPORT_MAX_ITEMS) return null;
+  const items = data.items.map(sanitizeHistoryItem).filter(Boolean);
+  return items.length ? items : null;
+}
+function mergeHistory(existing, imported) {
+  const seen = new Set(existing.map((i) => i.url + "|" + i.time));
+  const added = imported.filter((i) => !seen.has(i.url + "|" + i.time));
+  const merged = existing.concat(added).sort((a, b) => (b.time || 0) - (a.time || 0));
+  return { merged: merged.slice(0, HISTORY_MAX), addedCount: added.length };
+}
+async function exportHistory() {
+  const items = loadHistory();
+  if (!items.length) { showToast("السجل فارغ — ما فيه شي يُصدَّر", "error"); return; }
+  const payload = {
+    version: HISTORY_EXPORT_VERSION,
+    exportedAt: new Date().toISOString(),
+    appId: "com.nazzilha.app",
+    items,
+  };
+  const file = new File([JSON.stringify(payload, null, 2)], "nazzilha-history.json", { type: "application/json" });
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "سجل نزّلها." });
+      showToast("انصدّر السجل ✅ احفظه في الملفات", "success");
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") { showToast("أُلغي التصدير"); return; }
+    }
+  }
+  const blobUrl = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = blobUrl; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  showToast("انصدّر السجل ✅", "success");
+}
+async function importHistoryFile(file) {
+  if (!file) return;
+  if (file.size > HISTORY_IMPORT_MAX_BYTES) {
+    showToast("الملف كبير — مو ملف سجل صالح", "error"); return;
+  }
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch (e) { showToast("ملف غير صالح — اختر ملف سجل نزّلها. (JSON)", "error"); return; }
+  const imported = validateImportedHistory(data);
+  if (!imported) {
+    showToast("ملف غير صالح — اختر ملف سجل نزّلها. (JSON)", "error"); return;
+  }
+  const { merged, addedCount } = mergeHistory(loadHistory(), imported);
+  saveHistory(merged);
+  renderHistory();
+  showToast(addedCount ? ("انستورد السجل ✅ أُضيف " + addedCount) : "كل عناصر الملف موجودة أصلًا", "success");
+}
+$("exportHistoryBtn").addEventListener("click", exportHistory);
+$("importHistoryBtn").addEventListener("click", () => { $("importHistoryFile").click(); });
+$("importHistoryFile").addEventListener("change", (e) => {
+  importHistoryFile(e.target.files && e.target.files[0]);
+  e.target.value = "";
+});
+
 renderHistory();
 syncClearBtn();
 if (IS_NATIVE) {
