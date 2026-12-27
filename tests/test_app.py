@@ -533,3 +533,52 @@ def test_history_export_import_markup(client):
                    "mergeHistory", "HISTORY_IMPORT_MAX_BYTES",
                    "com.nazzilha.app"):
         assert needle in home
+
+
+# ------------------------------------------------ لصق ذكي وتحسينات جوال
+@pytest.mark.parametrize("text,expected", [
+    ("https://example.com/watch?v=1", "https://example.com/watch?v=1"),
+    ("شوف هالمقطع https://vt.tiktok.com/abc123/ يجنن 🔥",
+     "https://vt.tiktok.com/abc123/"),
+    ("Check this out: https://youtu.be/xyz789?si=abc via @YouTube",
+     "https://youtu.be/xyz789?si=abc"),
+    ("(https://example.com/video)", "https://example.com/video"),
+    ("رابط: https://example.com/video.", "https://example.com/video"),
+    ("https://example.com/a_(b) نهاية", "https://example.com/a_(b)"),
+    ("ما فيه رابط هنا", "ما فيه رابط هنا"),
+])
+def test_extract_url_from_share_text(text, expected):
+    assert main.extract_url_from_text(text) == expected
+
+
+def test_validate_url_accepts_share_text():
+    url = main.validate_url("عنوان المقطع https://example.com/watch?v=9 شوفه")
+    assert url == "https://example.com/watch?v=9"
+
+
+def test_validate_url_share_text_still_blocks_internal():
+    with pytest.raises(main.ApiError):
+        main.validate_url("شوف http://127.0.0.1/admin بسرعة")
+
+
+def test_info_accepts_share_text(client):
+    r = client.post("/api/info", json={
+        "url": "مقطع رهيب https://example.com/watch?v=9 لا يفوتك",
+    })
+    assert r.status_code == 200
+    assert r.json()["title"] == SAMPLE_INFO["title"]
+
+
+def test_mobile_convenience_markup(client):
+    home = client.get("/").text
+    for needle in ("extractUrl", 'addEventListener("paste"',
+                   "nazzilha-quality", "nazzilha-last-url",
+                   'id="retryBtn"', "حاول مرة ثانية",
+                   "السيرفر يصحى", "نزّله مرة ثانية",
+                   "visibilitychange", "navigator.vibrate"):
+        assert needle in home
+
+
+def test_index_no_cache_header(client):
+    r = client.get("/")
+    assert r.headers.get("cache-control") == "no-cache"
