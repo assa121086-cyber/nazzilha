@@ -862,6 +862,31 @@ async def index() -> FileResponse:
     return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8")
 
 
+# ملفات الهوية وPWA (أيقونات مولّدة من أيقونة «نزّلها.» الرسمية)
+_IDENTITY_FILES = {
+    "/manifest.json": ("manifest.json", "application/manifest+json"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/favicon.png": ("favicon.png", "image/png"),
+}
+
+
+def _identity_route(filename: str, media_type: str):
+    async def handler() -> FileResponse:
+        return FileResponse(
+            BASE_DIR / filename,
+            media_type=media_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    return handler
+
+
+for _path, (_filename, _media_type) in _IDENTITY_FILES.items():
+    app.get(_path)(_identity_route(_filename, _media_type))
+
+
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
     return {

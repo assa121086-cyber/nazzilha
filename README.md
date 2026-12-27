@@ -18,7 +18,18 @@
 | `Dockerfile` | صورة Docker (Python slim + FFmpeg + مستخدم غير root + healthcheck) |
 | `Procfile` | أمر التشغيل لمنصات تدعمه |
 | `render.yaml` | نشر اختياري عبر Render Blueprint |
+| `manifest.json` | بيان PWA (اسم «نزّلها.»، RTL، standalone) |
+| `apple-touch-icon.png` | أيقونة آيفون 180×180 |
+| `icon-192.png` / `icon-512.png` | أيقونتا PWA (192 و512) وتظهر 192 في الهيدر |
+| `favicon.png` | أيقونة المتصفح 64×64 |
+| `icon-source.png` | نسخة مصدر مقصوصة من أيقونة الهوية (642×642) لتوليد أحجام جديدة |
 | `tests/test_app.py` | اختبارات آلية (pytest) |
+
+الهوية: أيقونة «ن» الفضية مع رمز التشغيل/التحميل الذهبي داخل Squircle داكن
+بإطار بنفسجي-ذهبي، وتُخدم ملفاتها من السيرفر بمسارات `/manifest.json`
+و`/apple-touch-icon.png` و`/icon-192.png` و`/icon-512.png` و`/favicon.png`.
+قسم «اللي حملته» في الواجهة يحفظ آخر 10 تحميلات في `localStorage` على جهاز
+المستخدم فقط (نسخ/مشاركة/حذف لكل عنصر)، ولا يُخزَّن شيء منها على السيرفر.
 
 ## التشغيل محليًا
 
