@@ -492,3 +492,18 @@ def test_shortcut_page_and_index_link(client):
     home = client.get("/")
     assert 'href="/shortcut"' in home.text
     assert "اختصار آيفون: حفظ مباشر في الاستديو" in home.text
+
+
+def test_pwa_stays_in_app_markup(client):
+    home = client.get("/").text
+    # شريط سفلي بزر رجوع + Toast + زر حفظ جاهز + تحذير حجم كبير
+    for needle in ('id="backBtn"', "رجوع", 'id="toast"', 'id="saveReadyBtn"',
+                   "حفظ في الاستديو", 'id="largeWarn"', "متابعة التنزيل رغم الحجم",
+                   "safe-area-inset-bottom", "showToast", "fetchFileBlob",
+                   "getReader", "AbortController"):
+        assert needle in home
+    # لا تنقّل أبدًا لرابط الملف (لا عارض ملء شاشة داخل PWA)
+    assert "a.href = API_BASE + filePath" not in home
+    assert "window.location" not in home
+    # إلغاء المشاركة يبقي الملف جاهزًا بزر واضح
+    assert "أُلغيت المشاركة" in home
