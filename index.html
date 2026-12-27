@@ -121,6 +121,13 @@
   }
   .rights svg{flex:none; margin-top:2px}
   .limits{color:var(--muted); font-size:13px; text-align:center; margin-top:14px; line-height:1.8}
+  .shortcut-link{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    min-height:48px; margin-top:12px; padding:10px 14px; border-radius:13px;
+    background:rgba(124,58,237,.12); border:1px solid rgba(124,58,237,.45);
+    color:#ede9fe; font-size:15px; font-weight:600; text-decoration:none;
+  }
+  .shortcut-link:hover{border-color:var(--purple-light)}
   /* بطاقة النتيجة */
   #resultCard{margin-top:18px; display:none}
   #resultCard.show{display:block; animation:rise .3s ease}
@@ -271,6 +278,7 @@
       واحترام حقوق أصحاب المحتوى مسؤوليتك.</span>
     </div>
     <p class="limits" id="limitsText">حتى 1080p • أقصى مدة 30 دقيقة • أقصى حجم 300MB</p>
+    <a class="shortcut-link" href="/shortcut">📱 اختصار آيفون: حفظ مباشر في الاستديو بضغطة</a>
   </section>
 
   <section class="card" id="resultCard" aria-label="بيانات الفيديو وخيارات التحميل">

@@ -4,6 +4,8 @@
 
 - POST /api/info            : استخراج بيانات الفيديو والجودات المتاحة (حتى 1080p)
 - POST /api/download        : تحميل مباشر من السيرفر وإرسال الملف كمرفق
+- GET  /api/shortcut        : مثل التحميل المباشر لكن GET لاختصار آيفون (حفظ في الاستديو)
+- GET  /shortcut            : صفحة إرشاد إنشاء اختصار آيفون
 - POST /api/jobs            : بدء مهمة تحميل مع تتبّع التقدّم (تستخدمها الواجهة)
 - GET  /api/jobs/{id}       : حالة المهمة ونسبة التقدّم
 - GET  /api/jobs/{id}/file  : تنزيل الملف الجاهز (مرة واحدة، ثم يُحذف)
@@ -48,6 +50,7 @@ log = logging.getLogger("nazzilha")
 
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_HTML = BASE_DIR / "index.html"
+SHORTCUT_HTML = BASE_DIR / "shortcut.html"
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +89,8 @@ def _make_tmpdir(prefix: str) -> Path:
         Path(TMP_ROOT).mkdir(parents=True, exist_ok=True)
     return Path(tempfile.mkdtemp(prefix=prefix, dir=TMP_ROOT))
 ALLOWED_QUALITIES = ("best", "1080", "720", "480", "360", "audio")
+# اختصار آيفون يحفظ في الاستديو (Photos) فلا صوت MP3 فيه
+SHORTCUT_QUALITIES = ("best", "1080", "720", "480", "360")
 
 
 # ---------------------------------------------------------------------------
@@ -868,9 +873,27 @@ def _check_quality(quality: str) -> str:
     return q
 
 
+def _check_shortcut_quality(quality: str) -> str:
+    q = (quality or "best").strip().lower()
+    if q not in SHORTCUT_QUALITIES:
+        raise ApiError(
+            "invalid_quality",
+            "جودة غير صالحة لاختصار الآيفون. اختر best أو 1080 أو 720 أو 480 أو 360؛ "
+            "الصوت وحده لا يُحفظ في الاستديو، حمّله من الموقع.",
+            422,
+        )
+    return q
+
+
 @app.get("/")
 async def index() -> FileResponse:
     return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8")
+
+
+@app.get("/shortcut")
+async def shortcut_page() -> FileResponse:
+    """صفحة إرشاد إنشاء اختصار آيفون يحفظ الفيديو في الاستديو بضغطة."""
+    return FileResponse(SHORTCUT_HTML, media_type="text/html; charset=utf-8")
 
 
 # ملفات الهوية وPWA (أيقونات مولّدة من أيقونة «نزّلها.» الرسمية)
@@ -919,15 +942,17 @@ async def api_info(payload: InfoRequest, request: Request) -> dict[str, Any]:
     return public_info(info)
 
 
-@app.post("/api/download")
-async def api_download(payload: DownloadRequest, request: Request) -> FileResponse:
-    """تحميل مباشر متزامن: ينتظر اكتمال التحميل ثم يرسل الملف كمرفق."""
+async def _direct_download(raw_url: str, quality: str, request: Request) -> FileResponse:
+    """تحميل مباشر متزامن مشترك: حدود وSSRF وحذف مؤقتات ثم إرسال كمرفق."""
     ip = client_ip(request)
     rate_limiter.check(ip, "download", RATE_LIMIT_DOWNLOAD)
-    quality = _check_quality(payload.quality)
-    url = await _validate_and_preflight(payload.url)
+    url = await _validate_and_preflight(raw_url)
     download_slots.acquire(ip)
-    tmpdir = _make_tmpdir("nazzilha-")
+    try:
+        tmpdir = _make_tmpdir("nazzilha-")
+    except BaseException:
+        download_slots.release(ip)
+        raise
     try:
         result = await asyncio.to_thread(run_download, url, quality, tmpdir)
     except BaseException:
@@ -942,6 +967,26 @@ async def api_download(payload: DownloadRequest, request: Request) -> FileRespon
         headers={"Content-Disposition": content_disposition(result.filename)},
         background=BackgroundTask(shutil.rmtree, tmpdir, ignore_errors=True),
     )
+
+
+@app.post("/api/download")
+async def api_download(payload: DownloadRequest, request: Request) -> FileResponse:
+    """تحميل مباشر متزامن: ينتظر اكتمال التحميل ثم يرسل الملف كمرفق."""
+    quality = _check_quality(payload.quality)
+    return await _direct_download(payload.url, quality, request)
+
+
+@app.get("/api/shortcut")
+async def api_shortcut(request: Request, url: str = "", quality: str = "best") -> FileResponse:
+    """GET لاختصار آيفون: يعيد MP4 مباشرة ليحفظه إجراء «حفظ في ألبوم الصور».
+
+    نفس منطق /api/download كاملًا (SSRF وحدود وحذف مؤقتات وأخطاء عربية)،
+    لكن بجودات فيديو فقط لأن الصوت لا يدخل الاستديو.
+    """
+    if not url or len(url) > MAX_URL_LENGTH:
+        raise ApiError("invalid_url", "رابط الفيديو مفقود أو طويل جدًا. شارك رابطًا كاملًا يبدأ بـ http أو https.", 422)
+    q = _check_shortcut_quality(quality)
+    return await _direct_download(url, q, request)
 
 
 @app.post("/api/jobs", status_code=202)

@@ -14,6 +14,7 @@
 |---|---|
 | `main.py` | السيرفر كاملًا (FastAPI + yt-dlp + FFmpeg) |
 | `index.html` | الواجهة (صفحة واحدة، تُخدم من نفس السيرفر) |
+| `shortcut.html` | صفحة إرشاد اختصار آيفون (`/shortcut`) — حفظ في الاستديو بضغطة |
 | `requirements.txt` | المكتبات بإصدارات مثبتة |
 | `Dockerfile` | صورة Docker (Python slim + FFmpeg + مستخدم غير root + healthcheck) |
 | `Procfile` | أمر التشغيل لمنصات تدعمه |
@@ -24,6 +25,11 @@
 | `favicon.png` | أيقونة المتصفح 64×64 |
 | `icon-source.png` | نسخة مصدر مقصوصة من أيقونة الهوية (642×642) لتوليد أحجام جديدة |
 | `tests/test_app.py` | اختبارات آلية (pytest) |
+| `package.json` / `capacitor.config.json` | مشروع Capacitor (iOS) |
+| `scripts/build-www.mjs` | يولّد `www/` من ملفات الجذر (مصدر واحد للحقيقة) |
+| `scripts/prepare-ios.mjs` | صلاحية Photos واسم العرض والأيقونة بعد `cap add ios` |
+| `resources/icon.png` / `splash.png` | أيقونة 1024 وشاشة بداية التطبيق |
+| `.github/workflows/ios.yml` | بناء iOS سحابي بلا Mac (محاكي/موقّع) |
 
 الهوية: أيقونة «ن» الفضية مع رمز التشغيل/التحميل الذهبي داخل Squircle داكن
 بإطار بنفسجي-ذهبي، وتُخدم ملفاتها من السيرفر بمسارات `/manifest.json`
@@ -109,6 +115,8 @@ docker run --rm -e PORT=9000 -p 9000:9000 nazzilha
 | `GET /api/health` | الصحة + الحدود الحالية |
 | `POST /api/info` `{url}` | عنوان/صورة/مدة/منصة/جودات متاحة حتى 1080p مع حجم تقريبي |
 | `POST /api/download` `{url, quality}` | تحميل مباشر: ينتظر اكتمال التحميل والدمج ثم يرسل الملف بـ`Content-Disposition: attachment` (اسم عربي مدعوم) |
+| `GET /api/shortcut?url=...&quality=best` | مثل التحميل المباشر لكن GET لاختصار آيفون؛ جودات فيديو فقط (لا صوت) |
+| `GET /shortcut` | صفحة إرشاد إنشاء اختصار آيفون خطوة بخطوة |
 | `POST /api/jobs` `{url, quality}` | بدء مهمة تحميل (202) — تستخدمها الواجهة لعرض التقدّم |
 | `GET /api/jobs/{id}` | الحالة والنسبة (`queued/downloading/merging/ready/failed/cancelled`) |
 | `GET /api/jobs/{id}/file` | تنزيل الملف الجاهز مرة واحدة، ثم يُحذف من السيرفر |
@@ -119,7 +127,19 @@ docker run --rm -e PORT=9000 -p 9000:9000 nazzilha
 تقدّم حية للواجهة. كلاهما بنفس الحدود والحماية وحذف المؤقتات.
 
 الجودات المسموحة فقط: `best` (أفضل حتى 1080p)، `1080`، `720`، `480`،
-`360`، `audio` (صوت فقط MP3).
+`360`، `audio` (صوت فقط MP3). أما `/api/shortcut` فيقبل جودات الفيديو
+فقط (`best/1080/720/480/360`) لأن الصوت لا يُحفظ في الاستديو.
+
+### اختصار آيفون (الأبسط — بلا تطبيق ولا توقيع Apple)
+
+ملفات `.shortcut` تحتاج توقيع Apple على iOS 17+ فلا تُولَّد من لينكس؛
+الحل اختصار يُنشأ مرة واحدة يدويًا من صفحة `/shortcut` بخمسة إجراءات:
+ترميز URL على مدخل الاختصار ← نص فيه
+`https://nazzilha-afcd.onrender.com/api/shortcut?url=` + النص المرمّز +
+`&quality=best` ← الحصول على محتويات URL ← حفظ في ألبوم الصور (الأخيرة).
+بعدها مشاركة أي رابط فيديو ← «نزّلها.» ← ينحفظ في الاستديو مباشرة.
+نفس حدود وحماية التحميل المباشر، والفيديوهات الطويلة/الكبيرة قد تتجاوز
+مهلة الاختصار فالموقع أنسب لها.
 
 الأخطاء تُرجع بصيغة موحدة مع كود ثابت ورسالة عربية:
 ```json
@@ -172,6 +192,43 @@ docker run --rm -e PORT=9000 -p 9000:9000 nazzilha
   تفاصيل yt-dlp للمستخدم. ترويسات أمان (CSP، nosniff، منع التأطير) وحدّ
   لحجم جسم الطلب.
 - **لا تجاوز إطلاقًا**: لا كوكيز، لا تسجيل دخول، لا فك DRM، لا تجاوز حظر.
+
+## تطبيق iOS (Capacitor) — حفظ مباشر في الاستديو
+
+نفس `index.html` يعمل موقعًا وتطبيقًا: داخل التطبيق يكلّم سيرفر Render
+مباشرة، ويحفظ الفيديو MP4 في Photos مباشرة (صلاحية «إضافة فقط»)،
+والصوت MP3 بالمشاركة لحفظه في الملفات. `appId` الحالي `com.nazzilha.app`
+(غيّره في `capacitor.config.json` قبل أي نشر رسمي إن أردت).
+
+```bash
+npm install        # مرة واحدة (Node 24+)
+npm run ios:add    # توليد www + مشروع ios + تجهيزه + sync (أول مرة)
+npm run ios:sync   # بعد أي تعديل على index.html
+```
+
+### البناء السحابي بلا Mac (GitHub Actions)
+
+من تبويب **Actions** في المستودع: `iOS (Capacitor)` ← **Run workflow**.
+
+- **بلا أسرار**: يبني نسخة Simulator غير موقّعة للتحقق أن المشروع يبني،
+  ويرفعها artifact. هذه لا تُثبَّت على آيفون حقيقي.
+- **بأسرار Apple**: ينتج IPA موقّعًا artifact. أضف في
+  Settings ← Secrets and variables ← Actions:
+  `IOS_CERTIFICATE_P12_BASE64` (شهادة توزيع .p12 مشفرة base64)،
+  `IOS_CERTIFICATE_PASSWORD`، `IOS_PROVISIONING_PROFILE_BASE64`
+  (ملف تجهيز لـ`com.nazzilha.app`)، و`APPLE_TEAM_ID`.
+  اختر `export_method`: ‏`ad-hoc` للتثبيت على أجهزة مسجلة،
+  أو `app-store-connect` لرفع IPA إلى TestFlight عبر Transporter.
+
+### بصراحة: حدود التثبيت والنشر
+
+- التثبيت على آيفون حقيقي يتطلب حساب **Apple Developer مدفوعًا**
+  (TestFlight/App Store/Ad Hoc)، أو توقيعًا مجانيًا قصير العمر (7 أيام)
+  عبر Xcode على Mac. البناء السحابي وحده لا يثبّت التطبيق على جهازك.
+- مراجعة App Store قد ترفض تطبيقات تحميل الفيديو من المنصات؛
+  TestFlight لأجهزة محدودة أأمن مسار عملي.
+- مجلد `ios/` لا يُرفع للمستودع؛ يُولَّد وقت البناء من السكربتات أعلاه.
+
 
 ## الاختبارات
 

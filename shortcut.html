@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="description" content="اختصار آيفون لنزّلها. — شارك رابط الفيديو فينحفظ في الاستديو بضغطة">
+<title>اختصار آيفون — نزّلها.</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050505; --surface:#121014; --surface-2:#1a171f; --border:#2a2433;
+    --purple:#7c3aed; --purple-dark:#4c1d95; --purple-light:#a78bfa;
+    --yellow:#facc15; --yellow-dark:#eab308;
+    --text:#f5f3ff; --muted:#a8a3b8; --radius:18px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+  body{
+    font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+    background:var(--bg); color:var(--text); min-height:100dvh;
+    display:flex; flex-direction:column; overflow-x:hidden;
+    background-image:radial-gradient(720px 360px at 50% -120px, rgba(124,58,237,.28), transparent 65%);
+  }
+  .filmstrip{
+    height:34px; flex:none;
+    background:
+      radial-gradient(circle 5px at 18px 50%, #050505 5px, transparent 5.5px) 0 0/36px 100% repeat-x,
+      linear-gradient(90deg, var(--purple-dark), var(--purple), var(--purple-dark));
+    border-bottom:2px solid #000;
+  }
+  .filmstrip.bottom{border-bottom:none; border-top:2px solid #000; margin-top:auto}
+  main{width:100%; max-width:600px; margin:0 auto; padding:28px 16px 36px; flex:1}
+  header{text-align:center; margin-bottom:20px}
+  .brand{display:flex; align-items:center; justify-content:center; gap:14px}
+  .brand-icon{
+    width:60px; height:60px; flex:none; border-radius:22%;
+    border:1px solid rgba(250,204,21,.35);
+    box-shadow:0 10px 28px rgba(0,0,0,.6), 0 0 22px rgba(124,58,237,.35);
+  }
+  .logo{font-size:44px; font-weight:700; line-height:1.15}
+  .logo .dot{color:var(--yellow)}
+  h1{font-size:23px; font-weight:700; margin-top:16px; line-height:1.5}
+  .tagline{color:var(--muted); font-size:15.5px; margin-top:8px; line-height:1.85}
+  .card{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); padding:20px 16px; margin-top:18px;
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+  }
+  .card h2{font-size:18px; font-weight:700; margin-bottom:6px}
+  .card p{color:var(--muted); font-size:14.5px; line-height:1.85}
+  ol.steps{list-style:none; counter-reset:step; margin-top:8px}
+  ol.steps li{
+    counter-increment:step; position:relative;
+    padding:13px 46px 13px 2px; border-bottom:1px solid var(--border);
+    font-size:15px; line-height:1.85;
+  }
+  ol.steps li:last-child{border-bottom:none; padding-bottom:2px}
+  ol.steps li::before{
+    content:counter(step); position:absolute; right:0; top:13px;
+    width:32px; height:32px; border-radius:50%; background:var(--purple);
+    color:#fff; font-weight:700; font-size:15px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .en{color:var(--purple-light); font-size:13px; direction:ltr; unicode-bidi:isolate; white-space:nowrap}
+  b.act{color:var(--yellow); font-weight:700}
+  .template{
+    direction:ltr; unicode-bidi:isolate; text-align:left;
+    background:#0a090c; border:1.5px solid var(--border); border-radius:13px;
+    padding:13px 14px; margin-top:12px; font-size:13.5px; line-height:1.9;
+    overflow-wrap:anywhere; font-family:ui-monospace,Menlo,Consolas,monospace;
+  }
+  .template .var{
+    background:rgba(124,58,237,.3); border:1px solid var(--purple);
+    border-radius:7px; padding:1px 7px; color:#ede9fe; white-space:nowrap;
+    font-family:"IBM Plex Sans Arabic",sans-serif; font-size:13px;
+  }
+  .btn{
+    min-height:52px; padding:12px 20px; border:none; border-radius:13px; width:100%;
+    font-family:inherit; font-size:16px; font-weight:700; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    text-decoration:none; touch-action:manipulation; margin-top:12px;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn:focus-visible{outline:3px solid var(--purple-light); outline-offset:2px}
+  .btn-yellow{background:var(--yellow); color:#1a1503}
+  .btn-yellow:hover{background:var(--yellow-dark)}
+  .btn-ghost{background:var(--surface-2); color:var(--text); border:1.5px solid var(--border)}
+  .note{
+    display:flex; gap:10px; align-items:flex-start; margin-top:14px;
+    background:rgba(250,204,21,.07); border:1px solid rgba(250,204,21,.35);
+    border-radius:13px; padding:13px 14px; font-size:14px; line-height:1.85; color:#fde68a;
+  }
+  .note.purple{background:rgba(124,58,237,.1); border-color:rgba(124,58,237,.4); color:#ddd6fe}
+  ul.tips{list-style:none; margin-top:6px}
+  ul.tips li{padding:9px 22px 9px 2px; position:relative; font-size:14.5px; line-height:1.85; color:var(--muted)}
+  ul.tips li::before{content:"•"; position:absolute; right:4px; color:var(--yellow); font-weight:700}
+  ul.tips b{color:var(--text)}
+  footer{text-align:center; color:#6b657c; font-size:13px; padding:0 16px 22px; line-height:1.9}
+  @media (max-width:400px){
+    .logo{font-size:38px}
+    .brand-icon{width:54px; height:54px}
+    main{padding:22px 12px 30px}
+    .card{padding:17px 13px}
+  }
+</style>
+</head>
+<body>
+<div class="filmstrip" aria-hidden="true"></div>
+
+<main>
+  <header>
+    <div class="brand">
+      <img class="brand-icon" src="/icon-192.png" alt="أيقونة نزّلها." width="60" height="60">
+      <span class="logo">نزّلها<span class="dot">.</span></span>
+    </div>
+    <h1>اختصار آيفون: حفظ مباشر في الاستديو 📱</h1>
+    <p class="tagline">سوِّ الاختصار مرة وحدة (دقيقتين)، وبعدها: شارك رابط أي فيديو
+    من أي تطبيق ← اختر «نزّلها.» ← ينحفظ في الاستديو على طول، بدون فتح الموقع.</p>
+  </header>
+
+  <section class="card" aria-label="خطوات إنشاء الاختصار">
+    <h2>إنشاء الاختصار مرة وحدة</h2>
+    <p>افتح تطبيق <b>الاختصارات</b> <span class="en">Shortcuts</span> في آيفونك، واضغط <b>+</b> لاختصار جديد، ثم:</p>
+    <ol class="steps">
+      <li>سمِّ الاختصار <b>«نزّلها.»</b> من اسمه أعلى الشاشة. ثم افتح إعداداته (أيقونة ⓘ أو ⋯)
+        وفعّل <b class="act">إظهار في ورقة المشاركة</b> <span class="en">Show in Share Sheet</span>،
+        وخلِّ <b>أنواع الإدخال</b> <span class="en">Input Types</span> على <b>روابط URL فقط</b>.</li>
+      <li>أضف إجراء <b class="act">ترميز URL</b> <span class="en">URL Encode</span>
+        وخلِّ مدخله <b>مدخل الاختصار</b> <span class="en">Shortcut Input</span>.</li>
+      <li>أضف إجراء <b class="act">نص</b> <span class="en">Text</span> واكتب فيه القالب التالي،
+        بحيث تدرج متغيّر ناتج «ترميز URL» في الوسط (اضغط شريط المتغيرات فوق لوحة المفاتيح واختره):
+        <div class="template" dir="ltr">https://nazzilha-afcd.onrender.com/api/shortcut?url=<span class="var">النص المرمّز</span>&amp;quality=best</div>
+        <button class="btn btn-yellow" id="copyBtn" type="button">نسخ بداية الرابط</button>
+        <p id="copyHint" style="margin-top:8px">الصق المنسوخ في إجراء «نص»، ثم أدرج متغيّر «النص المرمّز»، ثم اكتب بعده
+        <span class="en">&amp;quality=best</span></p>
+      </li>
+      <li>أضف إجراء <b class="act">الحصول على محتويات URL</b> <span class="en">Get Contents of URL</span>
+        وخلِّ رابطه هو ناتج إجراء «نص» اللي قبله (يتصل تلقائيًا غالبًا).</li>
+      <li>أضف إجراء <b class="act">حفظ في ألبوم الصور</b> <span class="en">Save to Photo Album</span>
+        على مدخل «محتويات URL»، واختر الألبوم <b>الأخيرة</b> <span class="en">Recents</span>.</li>
+      <li>اختياري: أضف إجراء <b class="act">إظهار إشعار</b> <span class="en">Show Notification</span>
+        بنص «انحفظ في الاستديو ✅».</li>
+    </ol>
+    <div class="note purple" role="note">
+      <span>أول تشغيل بيطلب آيفون إذنين مرة وحدة: الاتصال بالموقع، والإضافة إلى الصور. وافق عليهما ويشتغل بعدها بضغطة.</span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="طريقة الاستخدام وتنبيهات">
+    <h2>الاستخدام</h2>
+    <p>من يوتيوب أو تيك توك أو إنستغرام أو X أو سفاري: اضغط <b>مشاركة</b> على الفيديو
+    ← اختر <b>«نزّلها.»</b> من القائمة ← انتظر ثواني وبيوصلك الفيديو في الاستديو.</p>
+    <ul class="tips">
+      <li><b>تغيير الجودة:</b> عدّل <span class="en">quality=best</span> في نص الاختصار إلى
+        <span class="en">1080</span> أو <span class="en">720</span> أو <span class="en">480</span> أو <span class="en">360</span>.</li>
+      <li><b>أول تشغيل بعد خمول</b> قد يكون أبطأ (السيرفر يستيقظ)، والتشغيلات اللي بعدها أسرع.</li>
+      <li><b>الفيديوهات الطويلة أو الكبيرة</b> قد تتجاوز مهلة الاختصار قبل ما يخلص التحميل؛
+        لهذي استخدم الموقع نفسه بجودة أقل.</li>
+      <li><b>المحتوى الخاص أو المحظور</b> من المنصة بيرجع لك خطأ عربي واضح، وما فيه أي تجاوز لتسجيل الدخول أو الحظر.</li>
+    </ul>
+    <div class="note" role="note">
+      <span><strong>حمّل فقط ما تملك حق تحميله.</strong> احترام حقوق أصحاب المحتوى مسؤوليتك.</span>
+    </div>
+    <a class="btn btn-ghost" href="/">رجوع لموقع نزّلها.</a>
+  </section>
+</main>
+
+<footer>
+  نزّلها — أداة لتحميل المحتوى الذي تملك حق تحميله فقط.<br>
+  لا تُحفظ ملفاتك على السيرفر؛ تُحذف مباشرة بعد إرسالها إليك.
+</footer>
+<div class="filmstrip bottom" aria-hidden="true"></div>
+
+<script>
+"use strict";
+document.getElementById("copyBtn").addEventListener("click", async function () {
+  var prefix = "https://nazzilha-afcd.onrender.com/api/shortcut?url=";
+  var hint = document.getElementById("copyHint");
+  try {
+    await navigator.clipboard.writeText(prefix);
+    this.textContent = "اننسخت ✅ الصقها في إجراء «نص»";
+  } catch (e) {
+    hint.textContent = "ما قدر المتصفح ينسخ تلقائيًا. انسخ يدويًا: " + prefix;
+  }
+});
+</script>
+</body>
+</html>
