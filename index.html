@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="description" content="نزّلها — حمّل الفيديو الذي تملك حق تحميله بجودة حتى 1080p">
+<title>نزّلها — تحميل الفيديو</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c3aed'/%3E%3Cpath d='M32 12v26m0 0 10-10M32 38 22 28' stroke='%23facc15' stroke-width='6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M16 50h32' stroke='%23facc15' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050505; --surface:#121014; --surface-2:#1a171f; --border:#2a2433;
+    --purple:#7c3aed; --purple-dark:#4c1d95; --purple-light:#a78bfa;
+    --yellow:#facc15; --yellow-dark:#eab308;
+    --text:#f5f3ff; --muted:#a8a3b8; --danger:#f87171; --danger-bg:#2a1215;
+    --success:#4ade80; --radius:18px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+    background:var(--bg); color:var(--text); min-height:100dvh;
+    display:flex; flex-direction:column; overflow-x:hidden;
+    background-image:radial-gradient(720px 360px at 50% -120px, rgba(124,58,237,.28), transparent 65%);
+  }
+  /* شريط الفيلم البنفسجي */
+  .filmstrip{
+    height:34px; flex:none;
+    background:
+      radial-gradient(circle 5px at 18px 50%, #050505 5px, transparent 5.5px) 0 0/36px 100% repeat-x,
+      linear-gradient(90deg, var(--purple-dark), var(--purple), var(--purple-dark));
+    border-bottom:2px solid #000;
+  }
+  .filmstrip.bottom{border-bottom:none; border-top:2px solid #000; margin-top:auto}
+  main{width:100%; max-width:600px; margin:0 auto; padding:28px 16px 36px; flex:1}
+  header{text-align:center; margin-bottom:22px}
+  .logo{font-size:52px; font-weight:700; line-height:1.15; letter-spacing:-.5px}
+  .logo .dot{color:var(--yellow)}
+  .tagline{color:var(--muted); font-size:16px; margin-top:6px}
+  .steps{display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:16px}
+  .step{
+    display:inline-flex; align-items:center; gap:7px; font-size:13.5px; color:var(--muted);
+    background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:7px 13px;
+  }
+  .step b{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:20px; height:20px; border-radius:50%; background:var(--purple);
+    color:#fff; font-size:12px; font-weight:700; flex:none;
+  }
+  .card{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); padding:20px 16px;
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+  }
+  label.field-label{display:block; font-weight:600; font-size:15.5px; margin-bottom:10px}
+  .url-row{display:flex; gap:8px}
+  #urlInput{
+    flex:1; min-width:0; min-height:52px; padding:12px 14px;
+    background:#0a090c; color:var(--text); border:1.5px solid var(--border);
+    border-radius:13px; font-size:16px; font-family:inherit;
+    direction:ltr; text-align:left; outline:none; transition:border-color .15s;
+  }
+  #urlInput::placeholder{color:#5f5a6e; direction:rtl; text-align:right}
+  #urlInput:focus{border-color:var(--purple-light)}
+  .btn{
+    min-height:52px; padding:12px 20px; border:none; border-radius:13px;
+    font-family:inherit; font-size:16.5px; font-weight:700; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    transition:transform .08s, background .15s, opacity .15s; touch-action:manipulation;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn:focus-visible{outline:3px solid var(--purple-light); outline-offset:2px}
+  .btn[disabled]{opacity:.55; cursor:not-allowed; transform:none}
+  .btn-yellow{background:var(--yellow); color:#1a1503; width:100%}
+  .btn-yellow:hover:not([disabled]){background:var(--yellow-dark)}
+  .btn-ghost{
+    background:var(--surface-2); color:var(--text);
+    border:1.5px solid var(--border); font-weight:600; font-size:15px; flex:none;
+  }
+  .btn-ghost:hover:not([disabled]){border-color:var(--purple-light)}
+  .btn-danger{background:transparent; color:var(--danger); border:1.5px solid #5b2126; width:100%}
+  #fetchBtn{margin-top:12px}
+  .rights{
+    display:flex; gap:10px; align-items:flex-start; margin-top:16px;
+    background:rgba(250,204,21,.07); border:1px solid rgba(250,204,21,.35);
+    border-radius:13px; padding:13px 14px; font-size:14.5px; line-height:1.7; color:#fde68a;
+  }
+  .rights svg{flex:none; margin-top:2px}
+  .limits{color:var(--muted); font-size:13px; text-align:center; margin-top:14px; line-height:1.8}
+  /* بطاقة النتيجة */
+  #resultCard{margin-top:18px; display:none}
+  #resultCard.show{display:block; animation:rise .3s ease}
+  @keyframes rise{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+  .thumb-wrap{position:relative; border-radius:13px; overflow:hidden; background:#000; aspect-ratio:16/9}
+  .thumb-wrap img{width:100%; height:100%; object-fit:cover; display:block}
+  .thumb-empty{
+    width:100%; height:100%; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg, var(--purple-dark), #17121f); color:var(--purple-light);
+  }
+  .duration-badge{
+    position:absolute; bottom:10px; inset-inline-end:10px;
+    background:rgba(0,0,0,.82); color:#fff; font-size:13px; font-weight:600;
+    padding:3px 9px; border-radius:8px; direction:ltr; font-variant-numeric:tabular-nums;
+  }
+  .video-title{font-size:18px; font-weight:700; line-height:1.55; margin-top:14px; overflow-wrap:anywhere}
+  .meta{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+  .chip{
+    font-size:13px; color:var(--purple-light); background:rgba(124,58,237,.14);
+    border:1px solid rgba(124,58,237,.4); border-radius:999px; padding:5px 12px;
+  }
+  .quality-label{font-weight:600; font-size:15.5px; margin:18px 0 10px}
+  .qualities{display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:9px}
+  .quality{
+    min-height:52px; padding:9px 8px; border-radius:13px; cursor:pointer;
+    background:var(--surface-2); border:1.5px solid var(--border); color:var(--text);
+    font-family:inherit; text-align:center; touch-action:manipulation;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    transition:border-color .15s, background .15s;
+  }
+  .quality .q-name{font-size:15.5px; font-weight:700}
+  .quality .q-size{font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:embed}
+  .quality[aria-checked="true"]{
+    border-color:var(--yellow); background:rgba(250,204,21,.1);
+  }
+  .quality[aria-checked="true"] .q-name{color:var(--yellow)}
+  .quality:focus-visible{outline:3px solid var(--purple-light); outline-offset:2px}
+  #downloadBtn{margin-top:16px}
+  /* التقدّم */
+  #progressBox{margin-top:18px; display:none}
+  #progressBox.show{display:block}
+  .progress-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:9px}
+  .progress-stage{font-size:15px; font-weight:600}
+  .progress-pct{font-size:17px; font-weight:700; color:var(--yellow); font-variant-numeric:tabular-nums; direction:ltr}
+  .progress-track{height:14px; background:#0a090c; border:1px solid var(--border); border-radius:999px; overflow:hidden}
+  .progress-fill{
+    height:100%; width:0%; border-radius:999px;
+    background:repeating-linear-gradient(-45deg, var(--yellow) 0 14px, var(--yellow-dark) 14px 28px);
+    background-size:40px 100%; transition:width .35s ease;
+    animation:stripes .8s linear infinite;
+  }
+  @keyframes stripes{from{background-position:0 0} to{background-position:40px 0}}
+  .progress-note{color:var(--muted); font-size:13px; margin-top:9px; text-align:center}
+  #cancelBtn{margin-top:14px}
+  /* الأخطاء والنجاح */
+  .alert{
+    display:none; margin-top:18px; border-radius:13px; padding:15px 16px;
+    font-size:15px; line-height:1.75;
+  }
+  .alert.show{display:block; animation:rise .3s ease}
+  .alert-error{background:var(--danger-bg); border:1px solid #5b2126; color:#fecaca}
+  .alert-success{background:#0d2016; border:1px solid #1e4630; color:#bbf7d0}
+  .alert .btn{margin-top:12px; min-height:48px}
+  .spinner{
+    width:20px; height:20px; flex:none; border-radius:50%;
+    border:3px solid rgba(0,0,0,.25); border-top-color:#1a1503;
+    animation:spin .7s linear infinite;
+  }
+  .btn-ghost .spinner{border-color:rgba(255,255,255,.2); border-top-color:#fff}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  footer{text-align:center; color:#6b657c; font-size:13px; padding:0 16px 22px; line-height:1.9}
+  @media (max-width:400px){
+    .logo{font-size:44px}
+    main{padding:22px 12px 30px}
+    .card{padding:17px 13px}
+    .url-row{flex-direction:column}
+    .url-row .btn-ghost{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+<div class="filmstrip" aria-hidden="true"></div>
+
+<main>
+  <header>
+    <h1 class="logo">نزّلها<span class="dot">.</span></h1>
+    <p class="tagline">الصق رابط الفيديو، اختر الجودة، ونزّله على جهازك</p>
+    <div class="steps" aria-hidden="true">
+      <span class="step"><b>١</b> الصق الرابط</span>
+      <span class="step"><b>٢</b> اختر الجودة</span>
+      <span class="step"><b>٣</b> حمّل</span>
+    </div>
+  </header>
+
+  <section class="card" aria-label="إدخال رابط الفيديو">
+    <label class="field-label" for="urlInput">رابط الفيديو</label>
+    <div class="url-row">
+      <input id="urlInput" type="url" dir="ltr" inputmode="url" autocomplete="off"
+             autocapitalize="off" spellcheck="false"
+             placeholder="الصق رابط الفيديو هنا…">
+      <button id="pasteBtn" class="btn btn-ghost" type="button">لصق</button>
+    </div>
+    <button id="fetchBtn" class="btn btn-yellow" type="button">جلب بيانات الفيديو</button>
+
+    <div class="rights" role="note">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3 2.5 20h19L12 3Z" stroke="#facc15" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M12 10v4.5" stroke="#facc15" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="12" cy="17.2" r="1.15" fill="#facc15"/>
+      </svg>
+      <span><strong>حمّل فقط ما تملك حق تحميله.</strong>
+      لا يدعم الموقع المحتوى الخاص أو المحمي أو الذي يتطلب تسجيل دخول،
+      واحترام حقوق أصحاب المحتوى مسؤوليتك.</span>
+    </div>
+    <p class="limits" id="limitsText">حتى 1080p • أقصى مدة 30 دقيقة • أقصى حجم 300MB</p>
+  </section>
+
+  <section class="card" id="resultCard" aria-label="بيانات الفيديو وخيارات التحميل">
+    <div class="thumb-wrap" id="thumbWrap"></div>
+    <h2 class="video-title" id="videoTitle"></h2>
+    <div class="meta" id="videoMeta"></div>
+
+    <p class="quality-label" id="qualityLabel">اختر الجودة</p>
+    <div class="qualities" id="qualities" role="radiogroup" aria-labelledby="qualityLabel"></div>
+
+    <button id="downloadBtn" class="btn btn-yellow" type="button">تحميل الآن</button>
+
+    <div id="progressBox" aria-live="polite">
+      <div class="progress-head">
+        <span class="progress-stage" id="progressStage">جارٍ التحضير…</span>
+        <span class="progress-pct" id="progressPct">0%</span>
+      </div>
+      <div class="progress-track" role="progressbar" aria-label="تقدّم التحميل"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <p class="progress-note">يُجهَّز الملف على السيرفر ثم يبدأ التنزيل على جهازك تلقائيًا. لا تُغلق الصفحة.</p>
+      <button id="cancelBtn" class="btn btn-danger" type="button">إلغاء التحميل</button>
+    </div>
+  </section>
+
+  <div class="alert alert-error" id="errorBox" role="alert">
+    <span id="errorText"></span>
+  </div>
+  <div class="alert alert-success" id="successBox" role="status">
+    <span>بدأ تنزيل الملف على جهازك. إن لم يبدأ، تحقق من إشعارات المتصفح أو حاول مرة أخرى.</span>
+    <button id="againBtn" class="btn btn-ghost" type="button" style="width:100%">تحميل فيديو آخر</button>
+  </div>
+</main>
+
+<footer>
+  نزّلها — أداة لتحميل المحتوى الذي تملك حق تحميله فقط.<br>
+  لا تُحفظ ملفاتك على السيرفر؛ تُحذف مباشرة بعد إرسالها إليك.
+</footer>
+<div class="filmstrip bottom" aria-hidden="true"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const urlInput = $("urlInput"), fetchBtn = $("fetchBtn"), pasteBtn = $("pasteBtn");
+const resultCard = $("resultCard"), downloadBtn = $("downloadBtn");
+const errorBox = $("errorBox"), errorText = $("errorText"), successBox = $("successBox");
+const progressBox = $("progressBox"), progressFill = $("progressFill");
+const progressPct = $("progressPct"), progressStage = $("progressStage"), progressTrack = $("progressTrack");
+
+let currentUrl = "";
+let selectedQuality = "best";
+let activeJobId = null;
+let pollTimer = null;
+
+const STAGES = {
+  queued: "في الانتظار…",
+  downloading: "جارٍ التحميل من المنصة…",
+  merging: "جارٍ دمج الصوت والفيديو…",
+  ready: "اكتمل! يبدأ التنزيل الآن…",
+};
+
+function showError(message) {
+  errorText.textContent = message;
+  errorBox.classList.add("show");
+  successBox.classList.remove("show");
+  errorBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function hideAlerts() {
+  errorBox.classList.remove("show");
+  successBox.classList.remove("show");
+}
+function setBusy(btn, busy, label) {
+  btn.disabled = busy;
+  btn.innerHTML = busy
+    ? '<span class="spinner" aria-hidden="true"></span>' + label
+    : label;
+}
+async function api(path, options) {
+  let res;
+  try {
+    res = await fetch(path, options);
+  } catch (e) {
+    throw new Error("تعذّر الاتصال بالسيرفر. تحقق من اتصالك وحاول مرة أخرى.");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* رد غير JSON */ }
+  if (!res.ok) {
+    const msg = data && data.error && data.error.message
+      ? data.error.message
+      : "حدث خطأ غير متوقع. حاول مرة أخرى.";
+    throw new Error(msg);
+  }
+  return data;
+}
+function postJson(path, body) {
+  return api(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+pasteBtn.addEventListener("click", async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) { urlInput.value = text.trim(); urlInput.focus(); }
+    else urlInput.focus();
+  } catch (e) {
+    urlInput.focus();
+    showError("لم يسمح المتصفح باللصق التلقائي. الصق الرابط يدويًا في الحقل.");
+  }
+});
+
+urlInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") fetchBtn.click();
+});
+
+fetchBtn.addEventListener("click", async () => {
+  const url = urlInput.value.trim();
+  hideAlerts();
+  if (!url) { showError("الصق رابط الفيديو أولًا."); urlInput.focus(); return; }
+  if (!/^https?:\/\//i.test(url)) {
+    showError("الرابط غير صالح. الصق رابطًا كاملًا يبدأ بـ http أو https.");
+    urlInput.focus(); return;
+  }
+  setBusy(fetchBtn, true, "جارٍ جلب البيانات…");
+  resultCard.classList.remove("show");
+  try {
+    const info = await postJson("/api/info", { url });
+    currentUrl = url;
+    renderResult(info);
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    setBusy(fetchBtn, false, "جلب بيانات الفيديو");
+  }
+});
+
+function renderResult(info) {
+  const thumbWrap = $("thumbWrap");
+  thumbWrap.innerHTML = "";
+  if (info.thumbnail) {
+    const img = document.createElement("img");
+    img.src = info.thumbnail;
+    img.alt = "صورة مصغرة للفيديو";
+    img.referrerPolicy = "no-referrer";
+    img.loading = "lazy";
+    img.onerror = () => { thumbWrap.innerHTML = emptyThumb(); addDuration(info); };
+    thumbWrap.appendChild(img);
+  } else {
+    thumbWrap.innerHTML = emptyThumb();
+  }
+  addDuration(info);
+
+  $("videoTitle").textContent = info.title || "فيديو بدون عنوان";
+
+  const meta = $("videoMeta");
+  meta.innerHTML = "";
+  const chips = [];
+  if (info.platform) chips.push("المنصة: " + info.platform);
+  if (info.uploader) chips.push(info.uploader);
+  if (info.duration_text) chips.push("المدة: " + info.duration_text);
+  chips.forEach((text) => {
+    const span = document.createElement("span");
+    span.className = "chip";
+    span.textContent = text;
+    meta.appendChild(span);
+  });
+
+  const qBox = $("qualities");
+  qBox.innerHTML = "";
+  const qualities = info.qualities && info.qualities.length
+    ? info.qualities
+    : [{ value: "best", label: "أفضل جودة", approx_size_mb: null }];
+  // الافتراضي: 720p إن توفرت، وإلا أفضل جودة
+  selectedQuality = qualities.some((q) => q.value === "720") ? "720" : qualities[0].value;
+  qualities.forEach((q) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "quality";
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", q.value === selectedQuality ? "true" : "false");
+    const name = document.createElement("span");
+    name.className = "q-name";
+    name.textContent = q.label;
+    btn.appendChild(name);
+    if (q.approx_size_mb) {
+      const size = document.createElement("span");
+      size.className = "q-size";
+      size.textContent = "≈ " + q.approx_size_mb + " MB";
+      btn.appendChild(size);
+    }
+    btn.addEventListener("click", () => {
+      selectedQuality = q.value;
+      qBox.querySelectorAll(".quality").forEach((el) =>
+        el.setAttribute("aria-checked", el === btn ? "true" : "false"));
+    });
+    qBox.appendChild(btn);
+  });
+
+  progressBox.classList.remove("show");
+  downloadBtn.style.display = "";
+  resultCard.classList.add("show");
+  resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function emptyThumb() {
+  return '<div class="thumb-empty"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+    '<rect x="2.5" y="5" width="19" height="14" rx="3" stroke="currentColor" stroke-width="1.8"/>' +
+    '<path d="M10 9.2v5.6L15 12l-5-2.8Z" fill="currentColor"/></svg></div>';
+}
+function addDuration(info) {
+  if (!info.duration_text) return;
+  const badge = document.createElement("span");
+  badge.className = "duration-badge";
+  badge.textContent = info.duration_text;
+  $("thumbWrap").appendChild(badge);
+}
+
+downloadBtn.addEventListener("click", async () => {
+  if (!currentUrl) return;
+  hideAlerts();
+  setBusy(downloadBtn, true, "جارٍ بدء التحميل…");
+  try {
+    const job = await postJson("/api/jobs", { url: currentUrl, quality: selectedQuality });
+    activeJobId = job.job_id;
+    downloadBtn.style.display = "none";
+    progressBox.classList.add("show");
+    updateProgress(job.percent || 0, job.status || "queued");
+    pollJob();
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    setBusy(downloadBtn, false, "تحميل الآن");
+  }
+});
+
+function updateProgress(pct, status) {
+  const value = Math.max(0, Math.min(100, Math.round(pct)));
+  progressFill.style.width = value + "%";
+  progressPct.textContent = value + "%";
+  progressTrack.setAttribute("aria-valuenow", String(value));
+  progressStage.textContent = STAGES[status] || "جارٍ العمل…";
+}
+
+async function pollJob() {
+  clearTimeout(pollTimer);
+  if (!activeJobId) return;
+  try {
+    const job = await api("/api/jobs/" + encodeURIComponent(activeJobId));
+    updateProgress(job.percent || 0, job.status);
+    if (job.status === "ready") {
+      const fileUrl = "/api/jobs/" + encodeURIComponent(activeJobId) + "/file";
+      activeJobId = null;
+      const a = document.createElement("a");
+      a.href = fileUrl;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      progressBox.classList.remove("show");
+      downloadBtn.style.display = "";
+      successBox.classList.add("show");
+      successBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+    if (job.status === "failed" || job.status === "cancelled") {
+      activeJobId = null;
+      progressBox.classList.remove("show");
+      downloadBtn.style.display = "";
+      showError(job.error && job.error.message ? job.error.message : "تعذّر إتمام التحميل. حاول مرة أخرى.");
+      return;
+    }
+    pollTimer = setTimeout(pollJob, 800);
+  } catch (e) {
+    activeJobId = null;
+    progressBox.classList.remove("show");
+    downloadBtn.style.display = "";
+    showError(e.message);
+  }
+}
+
+$("cancelBtn").addEventListener("click", async () => {
+  if (!activeJobId) return;
+  const id = activeJobId;
+  activeJobId = null;
+  clearTimeout(pollTimer);
+  try { await api("/api/jobs/" + encodeURIComponent(id), { method: "DELETE" }); } catch (e) { /* تجاهل */ }
+  progressBox.classList.remove("show");
+  downloadBtn.style.display = "";
+  showError("أُلغي التحميل.");
+});
+
+$("againBtn").addEventListener("click", () => {
+  hideAlerts();
+  resultCard.classList.remove("show");
+  urlInput.value = "";
+  currentUrl = "";
+  urlInput.focus();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+// حدود السيرفر الفعلية في نص الواجهة
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  if (h && h.limits) {
+    const mins = Math.round(h.limits.max_duration_sec / 60);
+    $("limitsText").textContent =
+      "حتى 1080p • أقصى مدة " + mins + " دقيقة • أقصى حجم " + h.limits.max_filesize_mb + "MB";
+  }
+}).catch(() => { /* يبقى النص الافتراضي */ });
+</script>
+</body>
+</html>
