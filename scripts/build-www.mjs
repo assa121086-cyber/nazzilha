@@ -8,6 +8,7 @@ const www = join(root, "www");
 
 const FILES = [
   "index.html",
+  "sw.js",
   "manifest.json",
   "favicon.png",
   "apple-touch-icon.png",
