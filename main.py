@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import http.client
 import ipaddress
 import logging
@@ -41,7 +42,7 @@ from urllib.parse import quote, urljoin, urlparse
 import yt_dlp
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
@@ -51,6 +52,7 @@ log = logging.getLogger("nazzilha")
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_HTML = BASE_DIR / "index.html"
 SHORTCUT_HTML = BASE_DIR / "shortcut.html"
+SERVICE_WORKER_JS = BASE_DIR / "sw.js"
 
 
 # ---------------------------------------------------------------------------
@@ -917,6 +919,29 @@ async def index() -> FileResponse:
         INDEX_HTML,
         media_type="text/html; charset=utf-8",
         headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/sw.js")
+async def service_worker() -> Response:
+    """Service Worker يفتح PWA من الكاش أثناء نوم السيرفر/502.
+
+    بصمة النسخة من محتوى الصفحة والملف نفسه: أي نشر يغيّر الواجهة
+    يغيّر اسم الكاش، فيثبّت المتصفح النسخة الجديدة ويحذف القديمة.
+    """
+    sw_source = SERVICE_WORKER_JS.read_bytes()
+    version = hashlib.sha256(
+        INDEX_HTML.read_bytes() + sw_source
+    ).hexdigest()[:12]
+    body = sw_source.replace(b"__CACHE_VERSION__", version.encode())
+    return Response(
+        content=body,
+        media_type="application/javascript; charset=utf-8",
+        headers={
+            # المتصفح يفحص تحديث SW كل فتح بدل نسخة محفوظة
+            "Cache-Control": "no-cache",
+            "Service-Worker-Allowed": "/",
+        },
     )
 
 

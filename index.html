@@ -500,22 +500,43 @@ function setBusy(btn, busy, label) {
     ? '<span class="spinner" aria-hidden="true"></span>' + label
     : label;
 }
+// السيرفر المجاني ينام بعد الخمول وأول طلبات قد ترد 502/503 أثناء
+// الصحيان: الطلبات الآمنة للإعادة (قراءة، أو جلب بيانات) تُعاد تلقائيًا
+// بفواصل متزايدة حتى يستيقظ، بدل خطأ فوري. بدء مهمة تحميل لا يُعاد
+// حتى لا تتكرر مهمة وصلت السيرفر فعلًا.
+const WAKE_RETRY_DELAYS_MS = [2000, 3000, 5000, 8000, 12000];
+let wakeToastShown = false;
+function sleepMs(ms) { return new Promise((r) => setTimeout(r, ms)); }
 async function api(path, options) {
-  let res;
-  try {
-    res = await fetch(API_BASE + path, options);
-  } catch (e) {
-    throw new Error("تعذّر الاتصال بالسيرفر. تحقق من اتصالك وحاول مرة أخرى.");
+  const method = ((options && options.method) || "GET").toUpperCase();
+  const retryable = method === "GET" || path === "/api/info";
+  for (let attempt = 0; ; attempt++) {
+    let res = null;
+    try {
+      res = await fetch(API_BASE + path, options);
+    } catch (e) { /* انقطاع/صحيان: نعيد إن كان آمنًا */ }
+    const waking = !res || res.status === 502 || res.status === 503 || res.status === 504;
+    if (waking && retryable && attempt < WAKE_RETRY_DELAYS_MS.length) {
+      if (!wakeToastShown) {
+        wakeToastShown = true;
+        showToast("السيرفر يصحى… نكمل تلقائيًا، انتظر شوي");
+      }
+      await sleepMs(WAKE_RETRY_DELAYS_MS[attempt]);
+      continue;
+    }
+    if (!res) {
+      throw new Error("تعذّر الاتصال بالسيرفر. تحقق من اتصالك وحاول مرة أخرى.");
+    }
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* رد غير JSON */ }
+    if (!res.ok) {
+      const msg = data && data.error && data.error.message
+        ? data.error.message
+        : "حدث خطأ غير متوقع. حاول مرة أخرى.";
+      throw new Error(msg);
+    }
+    return data;
   }
-  let data = null;
-  try { data = await res.json(); } catch (e) { /* رد غير JSON */ }
-  if (!res.ok) {
-    const msg = data && data.error && data.error.message
-      ? data.error.message
-      : "حدث خطأ غير متوقع. حاول مرة أخرى.";
-    throw new Error(msg);
-  }
-  return data;
 }
 function postJson(path, body) {
   return api(path, {
@@ -1255,14 +1276,38 @@ if (IS_NATIVE) {
     "أما الصوت MP3 فيُفتح بالمشاركة لحفظه في الملفات.";
 }
 
-// حدود السيرفر الفعلية في نص الواجهة
-fetch(API_BASE + "/api/health").then((r) => r.json()).then((h) => {
-  if (h && h.limits) {
-    const mins = Math.round(h.limits.max_duration_sec / 60);
-    $("limitsText").textContent =
-      "حتى 1080p • أقصى مدة " + mins + " دقيقة • أقصى حجم " + h.limits.max_filesize_mb + "MB";
-  }
-}).catch(() => { /* يبقى النص الافتراضي */ });
+// فتح فوري من الكاش: Service Worker يخزّن هيكل التطبيق فقط، فيفتح
+// حتى لو السيرفر نائم/502. لا يُسجَّل داخل Capacitor ولا بمتصفح قديم،
+// وأي فشل فيه لا يكسر شيئًا — الموقع يعمل كما قبل.
+if (!IS_NATIVE && "serviceWorker" in navigator &&
+    (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then((reg) => { if (reg.update) reg.update().catch(() => {}); })
+      .catch(() => { /* بلا SW يعمل الموقع عاديًا */ });
+  });
+}
+
+// حدود السيرفر الفعلية في نص الواجهة + إيقاظ السيرفر من بدري:
+// إن فتح التطبيق من الكاش والسيرفر نائم، نطمئن ونعيد حتى يصحى،
+// فيكون جاهزًا قبل ما يلصق المستخدم رابطه.
+(async () => {
+  let announced = false;
+  const slowTimer = setTimeout(() => {
+    announced = true;
+    showToast("السيرفر يصحى… ثواني ويكون جاهزًا");
+  }, 4000);
+  try {
+    const h = await api("/api/health");
+    if (h && h.limits) {
+      const mins = Math.round(h.limits.max_duration_sec / 60);
+      $("limitsText").textContent =
+        "حتى 1080p • أقصى مدة " + mins + " دقيقة • أقصى حجم " + h.limits.max_filesize_mb + "MB";
+    }
+    if (announced) showToast("صحى السيرفر ✅ الصق رابطك", "success");
+  } catch (e) { /* يبقى النص الافتراضي، والطلبات تعيد المحاولة */ }
+  finally { clearTimeout(slowTimer); }
+})();
 </script>
 </body>
 </html>

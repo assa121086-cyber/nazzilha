@@ -15,7 +15,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py index.html shortcut.html manifest.json apple-touch-icon.png icon-192.png icon-512.png favicon.png ./
+COPY main.py index.html sw.js shortcut.html manifest.json apple-touch-icon.png icon-192.png icon-512.png favicon.png ./
 
 # مستخدم غير root
 RUN useradd --create-home --uid 10001 appuser \
