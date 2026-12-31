@@ -582,3 +582,51 @@ def test_mobile_convenience_markup(client):
 def test_index_no_cache_header(client):
     r = client.get("/")
     assert r.headers.get("cache-control") == "no-cache"
+
+
+def test_service_worker_route(client):
+    r = client.get("/sw.js")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/javascript")
+    assert r.headers.get("cache-control") == "no-cache"
+    assert r.headers.get("service-worker-allowed") == "/"
+    # بصمة النسخة مستبدلة فعليًا، لا placeholder يصل المتصفح
+    assert "__CACHE_VERSION__" not in r.text
+    assert "nazzilha-shell-" in r.text
+
+
+def test_service_worker_never_caches_api(client):
+    sw = client.get("/sw.js").text
+    # طلبات API تمر للشبكة دون اعتراض أو تخزين
+    assert 'url.pathname.startsWith("/api/")' in sw
+    # هيكل التطبيق فقط في قائمة التخزين
+    for shell in ('"/"', '"/manifest.json"', '"/apple-touch-icon.png"',
+                  '"/icon-192.png"', '"/icon-512.png"', '"/favicon.png"'):
+        assert shell in sw
+    assert "/api/health" not in sw
+    assert ".mp4" not in sw
+
+
+def test_service_worker_fallback_and_cleanup(client):
+    sw = client.get("/sw.js").text
+    # صفحة عربية وإعادة محاولة عند 502 بلا كاش، وحذف الكاشات القديمة
+    assert "السيرفر يصحى" in sw
+    assert "res.status === 502" in sw
+    assert "caches.delete" in sw
+    assert "skipWaiting" in sw
+    assert "clients.claim" in sw
+
+
+def test_index_registers_service_worker_safely(client):
+    home = client.get("/").text
+    assert 'navigator.serviceWorker.register("/sw.js", { scope: "/" })' in home
+    # لا تسجيل داخل Capacitor، وحارس للمتصفحات القديمة
+    assert '!IS_NATIVE && "serviceWorker" in navigator' in home
+
+
+def test_api_wake_retry_markup(client):
+    home = client.get("/").text
+    assert "WAKE_RETRY_DELAYS_MS" in home
+    assert "السيرفر يصحى… نكمل تلقائيًا" in home
+    # بدء مهمة التحميل لا يُعاد تلقائيًا حتى لا تتكرر مهمة
+    assert 'path === "/api/info"' in home
